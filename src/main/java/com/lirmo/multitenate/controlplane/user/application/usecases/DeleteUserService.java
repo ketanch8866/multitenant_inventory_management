@@ -1,0 +1,34 @@
+package com.lirmo.multitenate.controlplane.user.application.usecases;
+
+import com.lirmo.multitenate.controlplane.user.application.usecases.support.UserLookupHelper;
+import com.lirmo.multitenate.controlplane.user.domain.model.User;
+import com.lirmo.multitenate.controlplane.user.domain.port.in.DeleteUserUseCase;
+import com.lirmo.multitenate.controlplane.user.domain.port.out.UserRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+
+import java.time.Instant;
+
+@Service
+@RequiredArgsConstructor
+@Slf4j
+public class DeleteUserService implements DeleteUserUseCase {
+
+  private final UserRepository userRepository;
+  private final UserLookupHelper lookupHelper;
+
+  @Override
+  public void deleteUser(final String tenantId, final String userId, final String deletedBy) {
+    final User existing = this.lookupHelper.requireActiveUser(tenantId, userId);
+
+    final User deletedUser = existing.toBuilder()
+        .deleted(true)
+        .updatedAt(Instant.now())
+        .updatedBy(deletedBy)
+        .build();
+
+    this.userRepository.save(deletedUser);
+    log.info("User soft-deleted - userId: {}, tenant: {}, by: {}", userId, tenantId, deletedBy);
+  }
+}

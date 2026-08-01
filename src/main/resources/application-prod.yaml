@@ -1,0 +1,55 @@
+spring:
+
+  datasource:
+
+    url: ${DB_URL}
+
+    username: ${DB_USERNAME}
+
+    password: ${DB_PASSWORD}
+
+    hikari:
+
+      pool-name: master-pool
+
+      maximum-pool-size: ${DB_MASTER_POOL_SIZE:20}
+
+      minimum-idle: ${DB_MASTER_POOL_MIN_IDLE:5}
+
+      connection-timeout: 10000
+
+      idle-timeout: 300000
+
+      max-lifetime: 1800000
+
+      auto-commit: false
+
+  flyway:
+
+    enabled: true
+
+    locations: classpath:db/master
+
+    baseline-on-migrate: true
+
+    validate-on-migrate: true
+
+    clean-disabled: true
+
+app:
+
+  tenant:
+
+    datasource:
+
+      host: ${TENANT_DB_HOST}
+
+      port: ${TENANT_DB_PORT}
+
+      admin-username: ${TENANT_DB_ADMIN_USERNAME}
+
+      admin-password: ${TENANT_DB_ADMIN_PASSWORD}
+
+      driver-class-name: org.postgresql.Driver
+
+      max-pool-size-per-tenant: ${TENANT_DB_MAX_POOL_SIZE:10}

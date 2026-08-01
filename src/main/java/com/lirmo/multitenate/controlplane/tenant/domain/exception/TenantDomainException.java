@@ -1,0 +1,58 @@
+package com.lirmo.multitenate.controlplane.tenant.domain.exception;
+
+
+import com.lirmo.multitenate.shared.exception.DomainException;
+
+public final class TenantDomainException extends DomainException {
+
+  private TenantDomainException(String message) {
+    super(message);
+  }
+
+  public static TenantDomainException invalidSlug(String slug) {
+    return new TenantDomainException(
+        "Invalid tenant slug: '%s' (must be lowercase alphanumeric with single hyphens, 3-100 chars)"
+            .formatted(slug));
+  }
+
+  public static TenantDomainException invalidDbName(String dbName) {
+    return new TenantDomainException("Invalid database name generated: " + dbName);
+  }
+
+  public static TenantDomainException duplicateSlug(String slug) {
+    return new TenantDomainException("Tenant with slug '%s' already exists".formatted(slug));
+  }
+
+  public static TenantDomainException blankName() {
+    return new TenantDomainException("Tenant name must not be blank");
+  }
+
+  public static TenantDomainException invalidStateTransition(String from, String to) {
+    return new TenantDomainException(
+        "Cannot transition tenant from status '%s' to '%s'".formatted(from, to));
+  }
+  public static TenantDomainException duplicateCompanyCode(String companyCode) {
+    return new TenantDomainException("Tenant with company code '%s' already exists".formatted(companyCode));
+  }
+  public static TenantDomainException duplicateEmail(String email) {
+    return new TenantDomainException("Tenant with email '%s' already exists".formatted(email));
+  }
+
+  public static TenantDomainException retryLimitExceeded(String tenantId, int attempts) {
+    return new TenantDomainException(
+        "Tenant '%s' has failed provisioning %d times and has reached the retry limit. "
+            + "Manual investigation is required before retrying again.".formatted(tenantId, attempts));
+  }
+
+  public static TenantDomainException retryCooldownActive(String tenantId, long secondsRemaining) {
+    return new TenantDomainException(
+        "Tenant '%s' was retried too recently. Please wait %d more second(s) before retrying again."
+            .formatted(tenantId, secondsRemaining));
+  }
+
+  public static TenantDomainException concurrentRetryDetected(String tenantId) {
+    return new TenantDomainException(
+        "Tenant '%s' is already being retried by another request. Please refresh and try again."
+            .formatted(tenantId));
+  }
+}
