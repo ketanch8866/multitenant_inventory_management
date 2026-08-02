@@ -17,15 +17,15 @@
 CREATE TABLE tenants
 (
     id                  VARCHAR(36)   NOT NULL,
-    company_name        VARCHAR(200)  NOT NULL,
-    company_code        VARCHAR(50)   NOT NULL,
+    company_name        VARCHAR(255)  NOT NULL,
+    company_code        VARCHAR(100)   NOT NULL,
     email               VARCHAR(255)  NOT NULL,
     slug                VARCHAR(55)   NOT NULL,   -- max 55: must fit inside DbName's "tenant_" + 55-char limit (PostgreSQL 63-char database-name ceiling)
     db_name             VARCHAR(63)   NOT NULL,   -- physical PostgreSQL database name for this tenant's isolated data
     status              VARCHAR(30)   NOT NULL,   -- PROVISIONING | ACTIVE | SUSPENDED | INACTIVE | FAILED
-    provisioning_error  VARCHAR(2000),
+    provisioning_error  TEXT,
 
-    admin_full_name     VARCHAR(200)  NOT NULL,
+    admin_full_name     VARCHAR(255)  NOT NULL,
     admin_email         VARCHAR(255)  NOT NULL,
     admin_username      VARCHAR(255)  NOT NULL,
     admin_password      VARCHAR(255)  NOT NULL,   -- BCrypt hash only — application layer guarantees this, never raw

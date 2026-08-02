@@ -8,10 +8,9 @@ import com.lirmo.multitenate.controlplane.tenant.infrastructure.mapper.TenantPer
 import com.lirmo.multitenate.controlplane.tenant.infrastructure.repository.JpaTenantRepository;
 import com.lirmo.multitenate.shared.models.PageResult;
 import lombok.RequiredArgsConstructor;
-import org.springframework.stereotype.Repository;
-
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.stereotype.Repository;
 
 import java.util.Optional;
 
@@ -33,8 +32,13 @@ public class TenantRepositoryAdapter implements TenantRepository {
   }
 
   @Override
-  public Optional<Tenant> findBySlug(final String slug) {
-    return this.jpaRepo.findBySlug(slug).map(this.mapper::toDomain);
+  public Optional<Tenant> findBySlugAndDeletedFalse(final TenantSlug slug) {
+    return this.jpaRepo.findBySlugAndDeletedFalse(slug).map(this.mapper::toDomain);
+  }
+
+  @Override
+  public Optional<Tenant> findByCompanyCodeAndDeletedFalse(final String companyCode) {
+    return this.jpaRepo.findByCompanyCodeAndDeletedFalse(companyCode).map(this.mapper::toDomain);
   }
 
   @Override
@@ -52,8 +56,12 @@ public class TenantRepositoryAdapter implements TenantRepository {
   }
 
   @Override
-  public boolean existsByCompanyCodeAndDeletedFalse(final String companyCode) { return this.jpaRepo.existsByCompanyCodeAndDeletedFalse(companyCode); }
+  public boolean existsByCompanyCodeAndDeletedFalse(final String companyCode) {
+    return this.jpaRepo.existsByCompanyCodeAndDeletedFalse(companyCode);
+  }
 
   @Override
-  public boolean existsByEmailAndDeletedFalse(final String email) { return this.jpaRepo.existsByEmailAndDeletedFalse(email); }
+  public boolean existsByEmailAndDeletedFalse(final String email) {
+    return this.jpaRepo.existsByEmailAndDeletedFalse(email);
+  }
 }

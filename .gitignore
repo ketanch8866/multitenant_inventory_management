@@ -28,7 +28,6 @@ buildNumber.properties
 *.iws
 *.iml
 *.ipr
-out/
 
 ### ==========================================================
 ### Eclipse / STS

@@ -19,13 +19,13 @@ import java.time.Instant;
 @SuperBuilder
 public class TenantEntity extends BaseEntity {
 
-  @Column(name = "company_name", nullable = false, length = 200)
+  @Column(name = "company_name", nullable = false)
   private String companyName;
 
   @Column(name = "company_code", nullable = false, length = 100)
   private String companyCode;
 
-  @Column(name = "email", nullable = false, length = 255)
+  @Column(name = "email", nullable = false)
   private String email;
 
   @Column(name = "slug", nullable = false, length = 55)
@@ -38,19 +38,19 @@ public class TenantEntity extends BaseEntity {
   @Enumerated(EnumType.STRING)
   private TenantStatus status;
 
-  @Column(name = "provisioning_error", length = 255)
+  @Column(name = "provisioning_error")
   private String provisioningError;
 
-  @Column(name = "admin_full_name", nullable = false, length = 200)
+  @Column(name = "admin_full_name", nullable = false)
   private String adminFullName;
 
-  @Column(name = "admin_email", nullable = false, length = 255)
+  @Column(name = "admin_email", nullable = false)
   private String adminEmail;
 
-  @Column(name = "admin_username", nullable = false, length = 100)
+  @Column(name = "admin_username", nullable = false)
   private String adminUsername;
 
-  @Column(name = "admin_password", nullable = false, length = 255)
+  @Column(name = "admin_password", nullable = false)
   private String adminPassword;
 
   @Column(name = "provisioning_attempts", nullable = false)

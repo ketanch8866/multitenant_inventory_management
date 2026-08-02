@@ -8,10 +8,16 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.Optional;
 
-public interface JpaTenantRepository extends JpaRepository<TenantEntity,String> {
-  Optional<TenantEntity> findBySlug(String slug);
-  boolean existsBySlugAndDeletedFalse(TenantSlug slug);
-  boolean existsByCompanyCodeAndDeletedFalse(String companyCode);
-  boolean existsByEmailAndDeletedFalse(String email);
-  Page<TenantEntity> findAllByDeletedFalse(Pageable pageable);
+public interface JpaTenantRepository extends JpaRepository<TenantEntity, String> {
+  Optional<TenantEntity> findBySlugAndDeletedFalse(final TenantSlug slug);
+
+  Optional<TenantEntity> findByCompanyCodeAndDeletedFalse(final String companyCode);
+
+  boolean existsBySlugAndDeletedFalse(final TenantSlug slug);
+
+  boolean existsByCompanyCodeAndDeletedFalse(final String companyCode);
+
+  boolean existsByEmailAndDeletedFalse(final String email);
+
+  Page<TenantEntity> findAllByDeletedFalse(final Pageable pageable);
 }
