@@ -3,13 +3,12 @@ package com.lirmo.multitenate.shared.response;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import org.springframework.http.HttpStatus;
 
-import java.time.Instant;
 import java.util.List;
 
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record ApiError(
 
-    Instant timestamp,
+//    Instant timestamp,
 
     int status,
 
@@ -24,7 +23,7 @@ public record ApiError(
 ) {
 
   public ApiError {
-    timestamp = timestamp == null ? Instant.now() : timestamp;
+//    timestamp = timestamp == null ? Instant.now() : timestamp;
     details = details == null || details.isEmpty()
         ? null
         : List.copyOf(details);
@@ -36,7 +35,7 @@ public record ApiError(
       String path
   ) {
     return new ApiError(
-        null,
+//        null,
         status.value(),
         status.getReasonPhrase(),
         message,
@@ -52,7 +51,7 @@ public record ApiError(
       List<String> details
   ) {
     return new ApiError(
-        null,
+//        null,
         status.value(),
         status.getReasonPhrase(),
         message,

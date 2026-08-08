@@ -4,12 +4,10 @@ package com.lirmo.multitenate.shared.response;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import org.springframework.http.HttpStatus;
 
-import java.time.Instant;
-
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record ApiResponse<T>(
 
-    Instant timestamp,
+//    Instant timestamp,
 
     int status,
 
@@ -24,14 +22,13 @@ public record ApiResponse<T>(
 ) {
 
   public ApiResponse {
-    timestamp = timestamp == null ? Instant.now() : timestamp;
+//    timestamp = timestamp == null ? Instant.now() : timestamp;
   }
 
   /* ---------- Success ---------- */
 
   public static <T> ApiResponse<T> ok(T data) {
     return ok(HttpStatus.OK, "Request completed successfully.",
-
         data);
   }
 
@@ -41,7 +38,7 @@ public record ApiResponse<T>(
 
   public static <T> ApiResponse<T> ok(HttpStatus status, String message, T data) {
     return new ApiResponse<>(
-        null,
+//        null,
         status.value(),
         true,
         message,
@@ -54,7 +51,7 @@ public record ApiResponse<T>(
 
   public static <T> ApiResponse<T> error(ApiError error) {
     return new ApiResponse<>(
-        null,
+//        null,
         error.status(),
         false,
         error.message(),

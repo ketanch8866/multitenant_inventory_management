@@ -1,5 +1,7 @@
 package com.lirmo.multitenate.controlplane.user.domain.port.in;
 
+import com.lirmo.multitenate.controlplane.user.domain.model.User;
+
 public interface DeleteUserUseCase {
-  void deleteUser(String tenantId, String userId, String deletedBy);
+  User deleteUser(String tenantId, String userId, String deletedBy);
 }

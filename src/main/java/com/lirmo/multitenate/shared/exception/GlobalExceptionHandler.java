@@ -1,7 +1,6 @@
 package com.lirmo.multitenate.shared.exception;
 
 import com.lirmo.multitenate.shared.response.ApiError;
-import com.lirmo.multitenate.shared.response.ApiResponse;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
@@ -26,7 +25,7 @@ public class GlobalExceptionHandler {
 
   @ExceptionHandler(MethodArgumentNotValidException.class)
   public ResponseEntity<ApiError> handleValidation(final MethodArgumentNotValidException ex,
-      final HttpServletRequest request) {
+                                                   final HttpServletRequest request) {
     final List<String> details = ex.getBindingResult().getFieldErrors().stream()
         .map(FieldError::getDefaultMessage)
         .toList();
@@ -82,19 +81,6 @@ public class GlobalExceptionHandler {
     return build(HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred.", request);
   }
 
-  /* ---------- Helpers ---------- */
-
-  private ResponseEntity<ApiError> build(final HttpStatus status, final String message,
-      final HttpServletRequest request) {
-    return build(status, message, request, null);
-  }
-
-  private ResponseEntity<ApiError> build(final HttpStatus status, final String message,
-      final HttpServletRequest request, final List<String> details) {
-    final ApiError error = ApiError.of(status, message, request.getRequestURI(), details);
-    return ResponseEntity.status(status).body(error);
-  }
-
   @ExceptionHandler(org.springframework.dao.DataIntegrityViolationException.class)
   public ResponseEntity<ApiError> handleDataIntegrityViolation(
       final org.springframework.dao.DataIntegrityViolationException ex, final HttpServletRequest request) {
@@ -102,4 +88,16 @@ public class GlobalExceptionHandler {
     return build(HttpStatus.CONFLICT, "This value conflicts with an existing record.",
         request, null);
   }
+  /* ---------- Helpers ---------- */
+
+  private ResponseEntity<ApiError> build(final HttpStatus status, final String message,
+                                         final HttpServletRequest request) {
+    return build(status, message, request, null);
+  }
+
+  private ResponseEntity<ApiError> build(final HttpStatus status, final String message,
+                                         final HttpServletRequest request, final List<String> details) {
+    return ResponseEntity.status(status).body(ApiError.of(status, message, request.getRequestURI(), details));
+  }
+
 }

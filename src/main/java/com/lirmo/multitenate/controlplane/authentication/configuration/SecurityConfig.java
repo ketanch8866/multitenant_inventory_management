@@ -4,6 +4,8 @@ import com.lirmo.multitenate.controlplane.authentication.constants.SecurityEndpo
 import com.lirmo.multitenate.controlplane.authentication.filters.JwtAuthenticationFilter;
 
 import com.lirmo.multitenate.shared.response.ApiError;
+import com.lirmo.multitenate.shared.response.ApiResponse;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -27,6 +29,7 @@ import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import tools.jackson.databind.ObjectMapper;
 
+import java.io.IOException;
 import java.util.List;
 
 import static org.springframework.security.config.http.SessionCreationPolicy.STATELESS;
@@ -65,14 +68,13 @@ public class SecurityConfig {
     return httpSecurity.build();
   }
 
-  private void writeJsonError(final jakarta.servlet.http.HttpServletResponse response,
-                              final HttpStatus status,
-                              final String message,
-                              final String path) throws java.io.IOException {
+  private void writeJsonError(final HttpServletResponse response, final HttpStatus status,
+                              final String message, final String path) throws IOException {
     response.setStatus(status.value());
     response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-    final ApiError error = ApiError.of(status, message, path, null);
-    response.getWriter().write(this.objectMapper.writeValueAsString(error));
+    final ApiError apiError = ApiError.of(status, message, path, null);
+    final ApiResponse<Void> envelope = ApiResponse.error(apiError);
+    response.getWriter().write(this.objectMapper.writeValueAsString(envelope));
   }
 
   @Bean

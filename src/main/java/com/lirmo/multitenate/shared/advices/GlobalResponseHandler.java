@@ -1,6 +1,7 @@
 package com.lirmo.multitenate.shared.advices;
 
 
+import com.lirmo.multitenate.shared.response.ApiError;
 import com.lirmo.multitenate.shared.response.ApiResponse;
 import jakarta.annotation.Nullable;
 import org.springframework.core.MethodParameter;
@@ -16,20 +17,27 @@ import java.util.List;
 @RestControllerAdvice
 
 public class GlobalResponseHandler implements ResponseBodyAdvice<Object> {
+  private static final List<String> PASSTHROUGH_PREFIXES = List.of("/v3/api-docs", "/swagger-ui", "/actuator");
 
   @Override
   @Nullable
-  public Object beforeBodyWrite(@Nullable Object body, @SuppressWarnings("null") MethodParameter returnType,
-                                @SuppressWarnings("null") MediaType selectedContentType,
-                                @SuppressWarnings("null") Class<? extends HttpMessageConverter<?>> converterType,
-                                @SuppressWarnings("null") ServerHttpRequest request,
-                                @SuppressWarnings("null") ServerHttpResponse response) {
+  public Object beforeBodyWrite(@Nullable final Object body,
+                                @SuppressWarnings("null") final MethodParameter returnType,
+                                @SuppressWarnings("null") final MediaType selectedContentType,
+                                @SuppressWarnings("null") final Class<? extends HttpMessageConverter<?>> converterType,
+                                @SuppressWarnings("null") final ServerHttpRequest request,
+                                @SuppressWarnings("null") final ServerHttpResponse response) {
 
-    List<String> allowedRoutes = List.of("/v3/api-docs", "/actuator");
-    boolean isAllowed = allowedRoutes.stream().anyMatch(route -> request.getURI().getPath().contains(route));
-
-    if (isAllowed || (body instanceof ApiResponse<?>)) {
+    final String path = request.getURI().getPath();
+    if (PASSTHROUGH_PREFIXES.stream().anyMatch(path::startsWith)) {
       return body;
+    }
+    if (body instanceof ApiResponse<?>) {
+      return body;
+    }
+
+    if (body instanceof ApiError apiError) {
+      return ApiResponse.error(apiError);
     }
     return ApiResponse.ok(body);
   }

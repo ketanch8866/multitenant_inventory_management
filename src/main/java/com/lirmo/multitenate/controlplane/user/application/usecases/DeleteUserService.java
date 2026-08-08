@@ -19,7 +19,7 @@ public class DeleteUserService implements DeleteUserUseCase {
   private final UserLookupHelper lookupHelper;
 
   @Override
-  public void deleteUser(final String tenantId, final String userId, final String deletedBy) {
+  public User deleteUser(final String tenantId, final String userId, final String deletedBy) {
     final User existing = this.lookupHelper.requireActiveUser(tenantId, userId);
 
     final User deletedUser = existing.toBuilder()
@@ -28,7 +28,8 @@ public class DeleteUserService implements DeleteUserUseCase {
         .updatedBy(deletedBy)
         .build();
 
-    this.userRepository.save(deletedUser);
+    final User saved = this.userRepository.save(deletedUser);
     log.info("User soft-deleted - userId: {}, tenant: {}, by: {}", userId, tenantId, deletedBy);
+    return saved;
   }
 }

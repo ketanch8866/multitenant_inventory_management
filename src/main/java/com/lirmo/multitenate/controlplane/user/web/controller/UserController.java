@@ -4,11 +4,9 @@ import com.lirmo.multitenate.configuration.tenantConfig.TenantContext;
 import com.lirmo.multitenate.controlplane.user.domain.model.User;
 import com.lirmo.multitenate.controlplane.user.domain.model.UserRole;
 import com.lirmo.multitenate.controlplane.user.domain.port.in.*;
-import com.lirmo.multitenate.controlplane.user.web.dto.ChangePasswordRequest;
-import com.lirmo.multitenate.controlplane.user.web.dto.CreateUserRequest;
-import com.lirmo.multitenate.controlplane.user.web.dto.UpdateUserRequest;
-import com.lirmo.multitenate.controlplane.user.web.dto.UserResponse;
+import com.lirmo.multitenate.controlplane.user.web.dto.*;
 import com.lirmo.multitenate.controlplane.user.web.mapper.UserWebMapper;
+import com.lirmo.multitenate.shared.response.DeleteResponse;
 import com.lirmo.multitenate.shared.response.PagedResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -34,7 +32,7 @@ public class UserController {
   @PostMapping
   @PreAuthorize("hasAuthority('ROLE_COMPANY_ADMIN') or hasAuthority('ROLE_PLATFORM_ADMIN')")
   public ResponseEntity<UserResponse> createUser(@Valid @RequestBody final CreateUserRequest request,
-                                                 final Authentication authentication) {
+      final Authentication authentication) {
     final User created = this.createUserUseCase.createUser(
         this.mapper.toCommand(request, TenantContext.getCurrentTenant(), authentication.getName()));
     return ResponseEntity.status(HttpStatus.CREATED).body(UserResponse.from(created));
@@ -57,34 +55,39 @@ public class UserController {
   @PutMapping("/{userId}")
   @PreAuthorize("hasAuthority('ROLE_COMPANY_ADMIN') or hasAuthority('ROLE_PLATFORM_ADMIN')")
   public ResponseEntity<UserResponse> updateUser(@PathVariable final String userId,
-                                                 @Valid @RequestBody final UpdateUserRequest request,
-                                                 final Authentication authentication) {
+      @Valid @RequestBody final UpdateUserRequest request,
+      final Authentication authentication) {
     final User updated = this.updateUserUseCase.updateUser(
         this.mapper.toCommand(request, TenantContext.getCurrentTenant(), userId, authentication.getName()));
     return ResponseEntity.ok(UserResponse.from(updated));
   }
 
   @PatchMapping("/{userId}/password")
-  public ResponseEntity<Void> changePassword(@PathVariable final String userId,
-                                             @Valid @RequestBody final ChangePasswordRequest request,
-                                             final Authentication authentication) {
+  public ResponseEntity<ChangePasswordResponse> changePassword(@PathVariable final String userId,
+      @Valid @RequestBody final ChangePasswordRequest request,
+      final Authentication authentication) {
     final boolean isSelf = userId.equals(authentication.getName());
     final boolean isAdmin = authentication.getAuthorities().stream()
-        .anyMatch(a -> a.getAuthority().equals(UserRole.ROLE_COMPANY_ADMIN.name())
-        );
+        .anyMatch(a -> a.getAuthority().equals(UserRole.ROLE_COMPANY_ADMIN.name()));
 
     if (!isSelf && !isAdmin) {
       throw new AccessDeniedException("You can only change your own password");
     }
-    this.changePasswordUseCase.changePassword(
+    final User updated = this.changePasswordUseCase.changePassword(
         this.mapper.toCommand(request, TenantContext.getCurrentTenant(), userId, authentication.getName(), isSelf));
-    return ResponseEntity.noContent().build();
+    return ResponseEntity.ok(this.mapper.toPasswordChangeResponse(updated));
   }
 
   @DeleteMapping("/{userId}")
-  @PreAuthorize("hasAuthority('ROLE_COMPANY_ADMIN') or hasAuthority('ROLE_PLATFORM_ADMIN')")
-  public ResponseEntity<Void> deleteUser(@PathVariable final String userId, final Authentication authentication) {
-    this.deleteUserUseCase.deleteUser(TenantContext.getCurrentTenant(), userId, authentication.getName());
-    return ResponseEntity.noContent().build();
+  @PreAuthorize("hasAuthority('ROLE_COMPANY_ADMIN') or hasAuthority('ROLE_ADMINISTRATOR')")
+  public ResponseEntity<DeleteResponse> deleteUser(@PathVariable final String userId,
+      final Authentication authentication) {
+    final User deleted = this.deleteUserUseCase.deleteUser(TenantContext.getCurrentTenant(), userId,
+        authentication.getName());
+    return ResponseEntity.ok(DeleteResponse.of(
+        deleted.getId(),
+        deleted.getUpdatedAt(),
+        deleted.getUpdatedBy(),
+        deleted.getFullName() + " deleted successfully."));
   }
 }

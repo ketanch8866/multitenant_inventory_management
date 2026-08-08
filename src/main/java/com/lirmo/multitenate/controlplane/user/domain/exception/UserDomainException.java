@@ -36,4 +36,9 @@ public final class UserDomainException extends DomainException {
   public static UserDomainException newPasswordSameAsCurrent() {
     return new UserDomainException("New password cannot be the same as the current password.");
   }
+
+  public static UserDomainException missingCurrentPassword() {
+    return new UserDomainException("Current password is required to change your own password");
+  }
+
 }
