@@ -1,6 +1,5 @@
 package com.lirmo.multitenate.controlplane.tenant.infrastructure.datasource;
 
-import com.lirmo.multitenate.controlplane.tenant.domain.model.DbName;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import lombok.RequiredArgsConstructor;
@@ -22,11 +21,12 @@ public class TenantDataSourceRegistry {
   private final TenantDatasourceProperties properties;
   private final Map<String, DataSource> pools = new ConcurrentHashMap<>();
 
-  public DataSource resolve(final String tenantId, final Supplier<DbName> dbNameSupplier) {
+  public DataSource resolve(final String tenantId, final Supplier<TenantConnectionInfo> connectionInfoSupplier) {
     return this.pools.computeIfAbsent(tenantId, key -> {
-      final DataSource ds = buildDataSource(tenantId, dbNameSupplier.get());
-      log.info("Created new connection pool for tenant [{}] (active pools now: {})",
-          tenantId, this.pools.size() + 1);
+      final TenantConnectionInfo info = connectionInfoSupplier.get();
+      final DataSource ds = buildDataSource(tenantId, info);
+      log.info("Created new connection pool for tenant [{}] on host [{}:{}] (active pools now: {})",
+          tenantId, info.host(), info.port(), this.pools.size() + 1);
       return ds;
     });
   }
@@ -44,10 +44,10 @@ public class TenantDataSourceRegistry {
     return this.pools.size();
   }
 
-  private DataSource buildDataSource(final String tenantId, final DbName dbName) {
+  private DataSource buildDataSource(final String tenantId, final TenantConnectionInfo info) {
     final HikariConfig config = new HikariConfig();
     config.setJdbcUrl("jdbc:postgresql://%s:%d/%s".formatted(
-        this.properties.host(), this.properties.port(), dbName.getValue()));
+        info.host(), info.port(), info.dbName().getValue()));
     config.setUsername(this.properties.adminUsername());
     config.setPassword(this.properties.adminPassword());
     config.setDriverClassName(this.properties.driverClassName());

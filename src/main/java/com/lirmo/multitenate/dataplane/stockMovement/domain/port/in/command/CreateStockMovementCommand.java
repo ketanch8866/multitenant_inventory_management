@@ -10,6 +10,7 @@ public record CreateStockMovementCommand(
     int quantity,
     LocalDate dateMvt,
     String comment,
+    String idempotencyKey,
     String createdBy
 ) {
 }

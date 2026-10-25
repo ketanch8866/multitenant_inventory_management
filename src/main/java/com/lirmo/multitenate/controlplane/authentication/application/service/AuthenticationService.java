@@ -67,10 +67,10 @@ public class AuthenticationService implements AuthenticationUseCase {
   @Override
   public LoginResponse refresh(final RefreshTokenRequest request) {
 
-    final TokenClaims claims = this.tokenService.parseClaims(request.refreshToken());
+    final TokenClaims claims = this.tokenService.parseRefreshToken(request.refreshToken());
 
-    if (claims.tenantId() == null) {
-      throw new UnauthorizedException("Refresh token missing tenant claim");
+    if (claims.principalType() != TokenClaims.PrincipalType.TENANT_USER || claims.tenantId() == null) {
+      throw new UnauthorizedException("Invalid refresh token");
     }
 
 

@@ -2,9 +2,10 @@ package com.lirmo.multitenate.controlplane.tenant.infrastructure.datasource;
 
 import com.lirmo.multitenate.configuration.tenantConfig.TenantContext;
 import com.lirmo.multitenate.controlplane.tenant.domain.exception.TenantDomainException;
-import com.lirmo.multitenate.controlplane.tenant.domain.model.DbName;
+import com.lirmo.multitenate.controlplane.tenant.domain.model.Shard;
 import com.lirmo.multitenate.controlplane.tenant.domain.model.Tenant;
 import com.lirmo.multitenate.controlplane.tenant.domain.model.TenantStatus;
+import com.lirmo.multitenate.controlplane.tenant.domain.port.out.ShardRepository;
 import com.lirmo.multitenate.controlplane.tenant.domain.port.out.TenantRepository;
 import com.lirmo.multitenate.shared.exception.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
@@ -22,6 +23,7 @@ public class TenantRoutingDataSource extends AbstractRoutingDataSource {
 
   private final TenantDataSourceRegistry registry;
   private final TenantRepository tenantRepository;
+  private final ShardRepository shardRepository;
 
   @Override
   public void afterPropertiesSet() {
@@ -40,7 +42,7 @@ public class TenantRoutingDataSource extends AbstractRoutingDataSource {
     }
 
     try {
-      return this.registry.resolve(tenantId, () -> loadActiveTenantDbName(tenantId));
+      return this.registry.resolve(tenantId, () -> loadConnectionInfo(tenantId));
     } catch (final ResourceNotFoundException | TenantDomainException ex) {
       throw ex;
     } catch (final Exception ex) {
@@ -50,7 +52,7 @@ public class TenantRoutingDataSource extends AbstractRoutingDataSource {
     }
   }
 
-  private DbName loadActiveTenantDbName(final String tenantId) {
+  private TenantConnectionInfo loadConnectionInfo(final String tenantId) {
     final Tenant tenant = this.tenantRepository.findById(tenantId)
         .orElseThrow(() -> new ResourceNotFoundException("Tenant not found: " + tenantId));
 
@@ -60,8 +62,12 @@ public class TenantRoutingDataSource extends AbstractRoutingDataSource {
       throw TenantDomainException.invalidStateTransition(tenant.getStatus().name(), TenantStatus.ACTIVE.name());
     }
 
-    log.info("Provisioning new pooled connection for tenant [{}] -> db [{}]", tenantId, tenant.getDbName().getValue());
-    return tenant.getDbName();
+    final Shard shard = this.shardRepository.findById(tenant.getShardId())
+        .orElseThrow(() -> TenantDomainException.shardNotFound(tenant.getShardId()));
+
+    log.info("Provisioning new pooled connection for tenant [{}] -> shard [{}] ({}:{}) -> db [{}]",
+        tenantId, shard.getShardKey(), shard.getHost(), shard.getPort(), tenant.getDbName().getValue());
+    return new TenantConnectionInfo(shard.getHost(), shard.getPort(), tenant.getDbName());
   }
 
   @Override

@@ -14,34 +14,30 @@ import java.util.Set;
 @Builder(toBuilder = true)
 public final class Tenant {
 
+  private static final int MAX_PROVISIONING_ATTEMPTS = 5;
+  private static final Duration RETRY_COOLDOWN = Duration.ofSeconds(30);
   private final String id;
   private final Instant createdAt;
   private final String createdBy;
   private final Instant updatedAt;
   private final String updatedBy;
   private final Boolean deleted;
-
   private final String companyName;
   private final String companyCode;
   private final String email;
   private final TenantSlug slug;
   private final DbName dbName;
+  private final String shardId;
   private final TenantStatus status;
   private final String provisioningError;
-
   private final String adminUsername;
   private final String adminEmail;
   private final String adminFullName;
   private final String adminPasswordHash;
-
   private final Long version;
   @Builder.Default
   private final int provisioningAttempts = 0;
   private final Instant lastProvisioningAttemptAt;
-
-  private static final int MAX_PROVISIONING_ATTEMPTS = 5;
-  private static final Duration RETRY_COOLDOWN = Duration.ofSeconds(30);
-
 
   public void validate() {
     if (companyName == null || companyName.isBlank()) {
@@ -51,6 +47,7 @@ public final class Tenant {
     Objects.requireNonNull(email, "email required");
     Objects.requireNonNull(slug, "slug required");
     Objects.requireNonNull(dbName, "dbName required");
+    Objects.requireNonNull(shardId, "shardId required");
     Objects.requireNonNull(status, "status required");
     Objects.requireNonNull(adminUsername, "adminUsername required");
     Objects.requireNonNull(adminEmail, "adminEmail required");

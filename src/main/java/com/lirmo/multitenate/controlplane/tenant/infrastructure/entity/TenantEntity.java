@@ -34,6 +34,9 @@ public class TenantEntity extends BaseEntity {
   @Column(name = "db_name", nullable = false, length = 63)
   private DbName dbName;
 
+  @Column(name = "shard_id", nullable = false, length = 36)
+  private String shardId;
+
   @Column(name = "status", nullable = false, length = 30)
   @Enumerated(EnumType.STRING)
   private TenantStatus status;

@@ -12,7 +12,9 @@ public record StockMovementResponse(
     int quantity,
     LocalDate dateMvt,
     String comment,
+    String reversalOfMovementId,
     Instant createdAt,
     String createdBy
 ) {
 }
+

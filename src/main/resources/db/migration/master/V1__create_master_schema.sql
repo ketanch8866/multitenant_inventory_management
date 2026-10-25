@@ -11,6 +11,36 @@
 -- =====================================================================
 
 
+-- SHARDS — registry of physical Postgres servers tenant databases can live on.
+-- One row per Postgres server (not per database). A shard hosts many tenant DBs.
+-- Column shape mirrors tenants/users (BaseEntity: id/created_at/created_by/
+-- updated_at/updated_by/version/deleted) — id is app-generated (Hibernate
+-- GenerationType.UUID), NOT a DB-side default, same as every other table here.
+CREATE TABLE shards
+(
+    id                    VARCHAR(36)  NOT NULL,
+    shard_key             VARCHAR(50)  NOT NULL,
+    host                  VARCHAR(255) NOT NULL,
+    port                  INT          NOT NULL DEFAULT 5432,
+    status                VARCHAR(20)  NOT NULL DEFAULT 'ACTIVE',
+    max_tenants           INT          NOT NULL DEFAULT 200,
+    current_tenant_count  INT          NOT NULL DEFAULT 0,
+
+    created_at            TIMESTAMPTZ  NOT NULL,
+    created_by            VARCHAR(64)  NOT NULL,
+    updated_at            TIMESTAMPTZ,
+    updated_by            VARCHAR(64),
+    version               BIGINT       NOT NULL DEFAULT 0,
+    deleted               BOOLEAN      NOT NULL DEFAULT FALSE,
+
+    CONSTRAINT pk_shards PRIMARY KEY (id),
+    CONSTRAINT chk_shard_status CHECK (status IN ('ACTIVE', 'FULL', 'DRAINING')),
+    CONSTRAINT chk_max_tenants_positive CHECK (max_tenants > 0),
+    CONSTRAINT chk_tenant_count_nonneg CHECK (current_tenant_count >= 0)
+);
+
+CREATE UNIQUE INDEX uk_shards_shard_key ON shards (shard_key);
+CREATE INDEX idx_shards_status_load ON shards (status, current_tenant_count);
 -- =====================================================================
 -- TENANTS — the tenant registry itself. One row per customer/company.
 -- =====================================================================
@@ -24,7 +54,7 @@ CREATE TABLE tenants
     db_name             VARCHAR(63)   NOT NULL,   -- physical PostgreSQL database name for this tenant's isolated data
     status              VARCHAR(30)   NOT NULL,   -- PROVISIONING | ACTIVE | SUSPENDED | INACTIVE | FAILED
     provisioning_error  TEXT,
-
+    shard_id            VARCHAR(36)   NOT NULL,
     admin_full_name     VARCHAR(255)  NOT NULL,
     admin_email         VARCHAR(255)  NOT NULL,
     admin_username      VARCHAR(255)  NOT NULL,
@@ -40,6 +70,7 @@ CREATE TABLE tenants
     deleted             BOOLEAN       NOT NULL DEFAULT FALSE,
 
     CONSTRAINT pk_tenants PRIMARY KEY (id),
+    CONSTRAINT fk_tenants_shard FOREIGN KEY (shard_id) REFERENCES shards(id),
     CONSTRAINT ck_tenants_status CHECK (status IN ('PROVISIONING', 'ACTIVE', 'SUSPENDED', 'INACTIVE', 'FAILED'))
 );
 
@@ -65,7 +96,7 @@ CREATE UNIQUE INDEX uk_tenants_db_name ON tenants (db_name);
 -- status and excludes deleted rows in virtually every query.
 CREATE INDEX idx_tenants_status_deleted ON tenants (status, deleted);
 CREATE INDEX idx_tenants_created_at     ON tenants (created_at DESC);
-
+CREATE INDEX idx_tenants_shard_id       ON tenants (shard_id);
 
 -- =====================================================================
 -- USERS — centralized identity (control plane). Every user, across every

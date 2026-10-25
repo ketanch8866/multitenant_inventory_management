@@ -3,6 +3,7 @@ package com.lirmo.multitenate.controlplane.platformuser.web.controller;
 import com.lirmo.multitenate.controlplane.platformuser.domain.model.PlatformUser;
 import com.lirmo.multitenate.controlplane.platformuser.domain.port.in.*;
 import com.lirmo.multitenate.controlplane.platformuser.web.dto.ChangePlatformUserPasswordRequest;
+import com.lirmo.multitenate.controlplane.platformuser.web.dto.CreatePlatformUserRequest;
 import com.lirmo.multitenate.controlplane.platformuser.web.dto.PlatformUserResponse;
 import com.lirmo.multitenate.controlplane.platformuser.web.dto.UpdatePlatformUserRequest;
 import com.lirmo.multitenate.controlplane.platformuser.web.mapper.PlatformUserWebMapper;
@@ -15,6 +16,8 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
+import java.net.URI;
+
 @RestController
 @RequestMapping("/api/v1/platform/users")
 @RequiredArgsConstructor
@@ -26,8 +29,22 @@ public class PlatformUserController {
   private final ChangePlatformUserPasswordUseCase changePasswordUseCase;
   private final GetPlatformUserUseCase getPlatformUserUseCase;
   private final DeletePlatformUserUseCase deletePlatformUserUseCase;
+  private final CreatePlatformUserUseCase createPlatformUserUseCase;
   private final PlatformUserWebMapper mapper;
 
+
+  @PostMapping
+  public ResponseEntity<PlatformUserResponse> create(
+      @Valid @RequestBody CreatePlatformUserRequest request,
+      Authentication authentication) {
+
+    PlatformUser created = createPlatformUserUseCase.createPlatformUser(
+        mapper.toCommand(request, authentication.getName()));
+
+    return ResponseEntity
+        .created(URI.create("/api/v1/platform/users/" + created.getId()))
+        .body(PlatformUserResponse.from(created));
+  }
 
   @GetMapping("/{userId}")
   public ResponseEntity<PlatformUserResponse> get(@PathVariable String userId) {

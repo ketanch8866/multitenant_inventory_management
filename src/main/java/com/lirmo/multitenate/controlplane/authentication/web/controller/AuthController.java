@@ -5,6 +5,7 @@ import com.lirmo.multitenate.controlplane.authentication.domain.port.in.Authenti
 import com.lirmo.multitenate.controlplane.authentication.web.dto.LoginRequest;
 import com.lirmo.multitenate.controlplane.authentication.web.dto.LoginResponse;
 import com.lirmo.multitenate.controlplane.authentication.web.dto.RefreshTokenRequest;
+import com.lirmo.multitenate.shared.response.ApiMessage;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -21,11 +22,13 @@ public class AuthController {
   private final AuthenticationUseCase authenticationUseCase;
 
   @PostMapping("/login")
+  @ApiMessage("Login successful.")
   public ResponseEntity<LoginResponse> login(@Valid @RequestBody final LoginRequest request) {
     return ResponseEntity.ok(this.authenticationUseCase.login(request));
   }
 
   @PostMapping("/refresh-token")
+  @ApiMessage("Token refreshed successfully.")
   public ResponseEntity<LoginResponse> refresh(@Valid @RequestBody final RefreshTokenRequest request) {
     return ResponseEntity.ok(this.authenticationUseCase.refresh(request));
   }

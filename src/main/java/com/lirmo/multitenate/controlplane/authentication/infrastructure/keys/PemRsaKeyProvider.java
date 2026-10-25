@@ -1,13 +1,12 @@
 package com.lirmo.multitenate.controlplane.authentication.infrastructure.keys;
 
-import com.lirmo.multitenate.controlplane.authentication.domain.port.out.RsaKeyProvider;
 import com.lirmo.multitenate.controlplane.authentication.configuration.JwtProperties;
+import com.lirmo.multitenate.controlplane.authentication.domain.port.out.RsaKeyProvider;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
-import java.io.InputStream;
 import java.security.KeyFactory;
 import java.security.PrivateKey;
 import java.security.PublicKey;
@@ -34,11 +33,13 @@ public class PemRsaKeyProvider implements RsaKeyProvider {
   @PostConstruct
   void init() {
     try {
-      this.privateKey = loadPrivateKey(this.jwtProperties.privateKeyPath());
-      this.publicKey = loadPublicKey(this.jwtProperties.publicKeyPath());
-      log.info("RSA key pair loaded successfully");
+      this.privateKey = parsePrivateKey(this.jwtProperties.privateKeyPem());
+      this.publicKey = parsePublicKey(this.jwtProperties.publicKeyPem());
+      log.info("RSA key pair loaded successfully from configured PEM content");
     } catch (final Exception e) {
-      throw new IllegalStateException("Error loading RSA key pair", e);
+      throw new IllegalStateException(
+          "Error parsing RSA key pair from configuration. Expected full PEM content " +
+              "(app.jwt.private-key-pem / app.jwt.public-key-pem, sourced from env vars) — not a file path.", e);
     }
   }
 
@@ -52,34 +53,23 @@ public class PemRsaKeyProvider implements RsaKeyProvider {
     return this.publicKey;
   }
 
-  private PrivateKey loadPrivateKey(final String path) throws Exception {
-    final String pem = readClasspathResource(path);
+  private PrivateKey parsePrivateKey(final String pem) throws Exception {
     final String base64 = stripPemHeaders(pem, PRIVATE_KEY_HEADER, PRIVATE_KEY_FOOTER);
     final byte[] decoded = Base64.getDecoder().decode(base64);
     final PKCS8EncodedKeySpec keySpec = new PKCS8EncodedKeySpec(decoded);
     return KeyFactory.getInstance(RSA_ALGORITHM).generatePrivate(keySpec);
   }
 
-  private PublicKey loadPublicKey(final String path) throws Exception {
-    final String pem = readClasspathResource(path);
+  private PublicKey parsePublicKey(final String pem) throws Exception {
     final String base64 = stripPemHeaders(pem, PUBLIC_KEY_HEADER, PUBLIC_KEY_FOOTER);
     final byte[] decoded = Base64.getDecoder().decode(base64);
     final X509EncodedKeySpec keySpec = new X509EncodedKeySpec(decoded);
     return KeyFactory.getInstance(RSA_ALGORITHM).generatePublic(keySpec);
   }
 
-  private String readClasspathResource(final String path) throws Exception {
-    try (final InputStream is = PemRsaKeyProvider.class.getClassLoader().getResourceAsStream(path)) {
-      if (is == null) {
-        throw new IllegalStateException("Key resource not found on classpath: " + path);
-      }
-      return new String(is.readAllBytes());
-    }
-  }
-
-
   private String stripPemHeaders(final String pem, final String header, final String footer) {
     return pem
+        .replace("\\n", "\n")
         .replace(header, "")
         .replace(footer, "")
         .replaceAll("\\s", "");

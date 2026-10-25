@@ -41,13 +41,13 @@ public class PlatformAuthenticationService {
     }
 
     log.warn("Platform login succeeded - userId: {}, username: {}, roles: {}", // WARN — high-privilege auth event,
-                                                                               // always audit-visible
+        // always audit-visible
         user.getId(), user.getUsername(), user.getRoles());
     return issueTokens(user);
   }
 
   public PlatformLoginResponse refresh(final RefreshTokenRequest request) {
-    final TokenClaims claims = this.tokenService.parseClaims(request.refreshToken());
+    final TokenClaims claims = this.tokenService.parseRefreshToken(request.refreshToken());
     if (claims.principalType() != TokenClaims.PrincipalType.PLATFORM_USER) {
       throw new UnauthorizedException("Not a platform refresh token");
     }

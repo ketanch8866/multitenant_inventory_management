@@ -13,7 +13,7 @@ spring:
     open-in-view: false
 
     hibernate:
-     ddl-auto: validate
+      ddl-auto: validate
 
     properties:
       hibernate:
@@ -46,9 +46,9 @@ management:
 app:
 
   jwt:
-    private-key-path: ${JWT_PRIVATE_KEY_PATH:certs/private_key.pem}
-    public-key-path: ${JWT_PUBLIC_KEY_PATH:certs/public_key.pem}
-    access-token-expiration: ${JWT_ACCESS_TOKEN_EXPIRATION:1h}
+    private-key-pem: ${JWT_PRIVATE_KEY_PEM}
+    public-key-pem: ${JWT_PUBLIC_KEY_PEM}
+    access-token-expiration: ${JWT_ACCESS_TOKEN_EXPIRATION:15m}
     refresh-token-expiration: ${JWT_REFRESH_TOKEN_EXPIRATION:30d}
 
   security:
@@ -57,9 +57,8 @@ app:
 logging:
 
   pattern:
-    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n"
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level [req=%X{requestId}] [tenant=%X{tenantId}] %logger{36} - %msg%n"
 
   level:
     root: INFO
     com.lirmo.multitenate: ${APP_LOG_LEVEL:INFO}
-

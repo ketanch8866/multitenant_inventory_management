@@ -105,8 +105,11 @@ CREATE INDEX idx_products_category       ON products (category_id);
 
 -- =====================================================================
 -- STOCK MOVEMENTS
--- Append-only ledger: create + soft-delete only, never updated in place
--- (audit/ledger data — see Class 22 business-rule discussion).
+-- Immutable, append-only ledger — rows are never updated or deleted after
+-- insert (not even soft-deleted; correcting a mistake means inserting a
+-- new, opposite-direction entry via reversal_of_movement_id, so the full
+-- history stays truthful and auditable). See StockMovement.reverse() and
+-- ReverseStockMovementService.
 -- =====================================================================
 CREATE TABLE stock_movements
 (
@@ -120,6 +123,16 @@ CREATE TABLE stock_movements
 
     product_id  VARCHAR(36)  NOT NULL,
 
+    -- Client-supplied, one per logical request. Lets CreateStockMovementService
+    -- / ReverseStockMovementService detect "this exact request already
+    -- succeeded" on a retry (timeout, network blip) and return the original
+    -- result instead of creating a duplicate movement.
+    idempotency_key         VARCHAR(100) NOT NULL,
+
+    -- Null for a normal movement. Set only on a movement that exists to
+    -- correct a previous one — points at the id of the movement it corrects.
+    reversal_of_movement_id VARCHAR(36),
+
     version     BIGINT       NOT NULL DEFAULT 0,
 
     created_at  TIMESTAMPTZ  NOT NULL,
@@ -130,6 +143,7 @@ CREATE TABLE stock_movements
 
     CONSTRAINT pk_stock_movements PRIMARY KEY (id),
     CONSTRAINT fk_stock_movements_product FOREIGN KEY (product_id) REFERENCES products (id) ON DELETE CASCADE,
+    CONSTRAINT fk_stock_movements_reversal_of FOREIGN KEY (reversal_of_movement_id) REFERENCES stock_movements (id),
     CONSTRAINT ck_stock_movements_type CHECK (type_mvt IN ('IN', 'OUT')),
     CONSTRAINT ck_stock_movements_quantity_positive CHECK (quantity > 0)  -- direction carried by type_mvt; quantity is always a positive magnitude
 );
@@ -138,6 +152,9 @@ COMMENT ON TABLE stock_movements IS 'Inbound/outbound stock ledger entries per p
 
 CREATE INDEX idx_stock_movements_tenant_deleted ON stock_movements (tenant_id, deleted);
 CREATE INDEX idx_stock_movements_product        ON stock_movements (product_id);
+CREATE UNIQUE INDEX uk_stock_movements_idempotency_key ON stock_movements (idempotency_key);
+CREATE UNIQUE INDEX uk_stock_movements_reversal_of ON stock_movements (reversal_of_movement_id)
+    WHERE reversal_of_movement_id IS NOT NULL;
 CREATE INDEX idx_stock_movements_date           ON stock_movements (date_mvt DESC);
 
 -- Speeds up the availableQuantity() aggregation query (SUM by product_id,

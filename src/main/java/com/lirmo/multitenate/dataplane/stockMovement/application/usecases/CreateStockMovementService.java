@@ -28,6 +28,14 @@ public class CreateStockMovementService implements CreateStockMovementUseCase {
   @Override
   @Transactional
   public StockMovement createStockMovement(final CreateStockMovementCommand command) {
+
+    final var existing = this.stockMovementRepository.findByIdempotencyKey(command.idempotencyKey());
+    if (existing.isPresent()) {
+      log.info("Duplicate request detected via idempotency key - returning existing movement id: {}",
+          existing.get().getId());
+      return existing.get();
+    }
+
     final Product product = this.productRepository.findByIdForUpdate(command.productId())
         .orElseThrow(() -> new ResourceNotFoundException("Product not found with id " + command.productId()));
 
@@ -46,6 +54,7 @@ public class CreateStockMovementService implements CreateStockMovementUseCase {
         .dateMvt(command.dateMvt())
         .comment(command.comment())
         .productId(product.getId())
+        .idempotencyKey(command.idempotencyKey())
         .createdAt(Instant.now())
         .createdBy(command.createdBy())
         .deleted(false)

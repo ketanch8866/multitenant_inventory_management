@@ -32,6 +32,13 @@ public class GlobalExceptionHandler {
     return build(HttpStatus.BAD_REQUEST, "Validation failed.", request, details);
   }
 
+  @ExceptionHandler(org.springframework.web.bind.MissingRequestHeaderException.class)
+  public ResponseEntity<ApiError> handleMissingHeader(
+      final org.springframework.web.bind.MissingRequestHeaderException ex, final HttpServletRequest request) {
+    return build(HttpStatus.BAD_REQUEST,
+        "Missing required header: " + ex.getHeaderName() + ".", request);
+  }
+
   /* ---------- Authentication - "who are you?" failures (401) ---------- */
 
   @ExceptionHandler({

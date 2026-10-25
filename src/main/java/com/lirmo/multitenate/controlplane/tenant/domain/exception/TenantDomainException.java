@@ -31,9 +31,11 @@ public final class TenantDomainException extends DomainException {
     return new TenantDomainException(
         "Cannot transition tenant from status '%s' to '%s'".formatted(from, to));
   }
+
   public static TenantDomainException duplicateCompanyCode(String companyCode) {
     return new TenantDomainException("Tenant with company code '%s' already exists".formatted(companyCode));
   }
+
   public static TenantDomainException duplicateEmail(String email) {
     return new TenantDomainException("Tenant with email '%s' already exists".formatted(email));
   }
@@ -54,5 +56,19 @@ public final class TenantDomainException extends DomainException {
     return new TenantDomainException(
         "Tenant '%s' is already being retried by another request. Please refresh and try again."
             .formatted(tenantId));
+  }
+
+  public static TenantDomainException invalidShardConfiguration(String reason) {
+    return new TenantDomainException("Invalid shard configuration: " + reason);
+  }
+
+  public static TenantDomainException noShardCapacityAvailable() {
+    return new TenantDomainException(
+        "No shard with available capacity found. All active shards are full — "
+            + "add a new shard or raise max_tenants on an existing one.");
+  }
+
+  public static TenantDomainException shardNotFound(String shardId) {
+    return new TenantDomainException("Shard not found: " + shardId);
   }
 }

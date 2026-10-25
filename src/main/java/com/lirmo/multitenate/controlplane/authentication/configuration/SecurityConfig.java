@@ -3,6 +3,7 @@ package com.lirmo.multitenate.controlplane.authentication.configuration;
 import com.lirmo.multitenate.controlplane.authentication.constants.SecurityEndpoints;
 import com.lirmo.multitenate.controlplane.authentication.filters.JwtAuthenticationFilter;
 
+import com.lirmo.multitenate.controlplane.authentication.filters.LoginRateLimitFilter;
 import com.lirmo.multitenate.shared.response.ApiError;
 import com.lirmo.multitenate.shared.response.ApiResponse;
 import jakarta.servlet.http.HttpServletResponse;
@@ -40,6 +41,7 @@ import static org.springframework.security.config.http.SessionCreationPolicy.STA
 public class SecurityConfig {
 
   private final JwtAuthenticationFilter jwtAuthenticationFilter;
+  private final LoginRateLimitFilter loginRateLimitFilter;
   private final UserDetailsService userDetailsService;
   private final ObjectMapper objectMapper;
 
@@ -63,6 +65,7 @@ public class SecurityConfig {
             .accessDeniedHandler((request, response, accessDeniedException) ->
                 writeJsonError(response, HttpStatus.FORBIDDEN, "Access denied", request.getRequestURI()))
         )
+        .addFilterBefore(this.loginRateLimitFilter, UsernamePasswordAuthenticationFilter.class)
         .addFilterBefore(this.jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
 
     return httpSecurity.build();

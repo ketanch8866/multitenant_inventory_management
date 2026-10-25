@@ -33,6 +33,16 @@ public class StockMovementRepositoryAdapter implements StockMovementRepository {
   }
 
   @Override
+  public Optional<StockMovement> findByIdempotencyKey(final String idempotencyKey) {
+    return this.jpaRepository.findByIdempotencyKey(idempotencyKey).map(this.mapper::toDomain);
+  }
+
+  @Override
+  public boolean existsByReversalOfMovementId(final String movementId) {
+    return this.jpaRepository.existsByReversalOfMovementId(movementId);
+  }
+
+  @Override
   public PageResult<StockMovement> findAllByProductIdAndDeletedFalse(final String productId, final int page, final int size) {
     final Page<StockMovementEntity> result = this.jpaRepository.findAllByProduct_IdAndDeletedFalse(
         productId, PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "dateMvt")));

@@ -8,8 +8,6 @@ import org.springframework.validation.annotation.Validated;
 @Validated
 @ConfigurationProperties(prefix = "app.tenant.datasource")
 public record TenantDatasourceProperties(
-    @NotBlank String host,
-    @Min(1) int port,
     @NotBlank String adminUsername,
     @NotBlank String adminPassword,
     @NotBlank String driverClassName,

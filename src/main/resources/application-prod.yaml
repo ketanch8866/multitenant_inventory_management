@@ -22,13 +22,15 @@ spring:
 
       max-lifetime: 1800000
 
+      leak-detection-threshold: 30000
+
       auto-commit: false
 
   flyway:
 
     enabled: true
 
-    locations: classpath:db/master
+    locations: classpath:db/migration/master
 
     baseline-on-migrate: true
 

@@ -24,4 +24,17 @@ public final class StockDomainException extends DomainException {
     return new StockDomainException(
         "Insufficient stock for product %s: available=%d, requested=%d".formatted(productId, available, requested));
   }
+
+  public static StockDomainException missingIdempotencyKey() {
+    return new StockDomainException("Idempotency-Key is required for stock movement requests");
+  }
+
+  public static StockDomainException alreadyReversed(final String movementId) {
+    return new StockDomainException("Stock movement %s has already been reversed".formatted(movementId));
+  }
+
+  public static StockDomainException cannotReverseAReversal(final String movementId) {
+    return new StockDomainException(
+        "Stock movement %s is itself a reversal and cannot be reversed again".formatted(movementId));
+  }
 }

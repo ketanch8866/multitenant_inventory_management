@@ -11,6 +11,10 @@ public interface StockMovementRepository {
 
   Optional<StockMovement> findByIdAndDeletedFalse(String id);
 
+  Optional<StockMovement> findByIdempotencyKey(String idempotencyKey);
+
+  boolean existsByReversalOfMovementId(String movementId);
+
   PageResult<StockMovement> findAllByProductIdAndDeletedFalse(String productId, int page, int size);
 
   int calculateAvailableQuantity(String productId);

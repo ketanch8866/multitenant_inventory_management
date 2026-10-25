@@ -10,10 +10,15 @@ import org.springframework.stereotype.Repository;
 
 import java.util.Optional;
 
+
 @Repository
 public interface JpaStockMovementRepository extends JpaRepository<StockMovementEntity, String> {
 
   Optional<StockMovementEntity> findByIdAndDeletedFalse(String id);
+
+  Optional<StockMovementEntity> findByIdempotencyKey(String idempotencyKey);
+
+  boolean existsByReversalOfMovementId(String movementId);
 
   Page<StockMovementEntity> findAllByProduct_IdAndDeletedFalse(String productId, Pageable pageable);
 

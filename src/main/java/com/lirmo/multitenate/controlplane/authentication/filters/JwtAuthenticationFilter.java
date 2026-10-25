@@ -33,14 +33,13 @@ import java.util.stream.Collectors;
 @Slf4j
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
-  private final TokenService tokenService;
-  private final HandlerExceptionResolver handlerExceptionResolver;
-
   private static final RequestMatcher PUBLIC_ENDPOINTS_MATCHER = RequestMatchers.anyOf(
       Arrays.stream(SecurityEndpoints.PUBLIC_URLS)
           .map(PathPatternRequestMatcher::pathPattern)
           .toArray(RequestMatcher[]::new)
   );
+  private final TokenService tokenService;
+  private final HandlerExceptionResolver handlerExceptionResolver;
 
   @Override
   protected boolean shouldNotFilter(final HttpServletRequest request) {
@@ -64,7 +63,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
   }
 
   private void authenticate(final String token, final HttpServletRequest request) {
-    final TokenClaims claims = this.tokenService.parseClaims(token);
+    final TokenClaims claims = this.tokenService.parseAccessToken(token);
 
     if (claims.principalType() == TokenClaims.PrincipalType.TENANT_USER) {
       if (claims.tenantId() == null) {

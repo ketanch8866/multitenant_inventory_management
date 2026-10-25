@@ -1,0 +1,222 @@
+services:
+
+  # SERVER #1 — Master DB (control-plane: tenants, users, shards table)
+  postgres-master:
+    image: postgres:${POSTGRES_VERSION}
+    container_name: multitenate-master-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: Ketan@1512
+      POSTGRES_DB: master_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - master_db_data:/var/lib/postgresql
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U postgres -d master_db" ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # SERVER #2 — Shard-01 (tenant databases live here)
+  postgres-shard01:
+    image: postgres:${POSTGRES_VERSION}
+    container_name: multitenate-shard-01
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: Ketan@1512
+    ports:
+      - "5433:5432"
+    volumes:
+      - shard01_data:/var/lib/postgresql
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U postgres" ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # SERVER #3 — Shard-02
+  postgres-shard02:
+    image: postgres:${POSTGRES_VERSION}
+    container_name: multitenate-shard-02
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: Ketan@1512
+    ports:
+      - "5434:5432"
+    volumes:
+      - shard02_data:/var/lib/postgresql
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U postgres" ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # THE APP ITSELF
+  app:
+    build:
+      context: .           # run docker compose from the repo root (where Dockerfile + pom.xml live)
+      dockerfile: Dockerfile
+    container_name: multitenate-app
+    restart: unless-stopped
+    depends_on:
+      postgres-master:
+        condition: service_healthy
+      postgres-shard01:
+        condition: service_healthy
+      postgres-shard02:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+
+      # Note: postgres-master:5432, NOT localhost:5432 — inside the Docker
+      # network, containers reach each other by service name on their
+      # INTERNAL port, never the host-mapped port (5433/5434 etc are only
+      # for reaching them FROM your Windows host, e.g. via DBeaver).
+      DB_URL: jdbc:postgresql://postgres-master:5432/master_db
+      DB_USERNAME: postgres
+      DB_PASSWORD: Ketan@1512
+
+      TENANT_DB_ADMIN_USERNAME: postgres
+      TENANT_DB_ADMIN_PASSWORD: Ketan@1512
+
+      # Full PEM content — see the security-fixes delivery earlier in this
+      # conversation for how PemRsaKeyProvider consumes these directly (no
+      # file, ever). Generate a fresh key pair, do not reuse an old one.
+      JWT_PRIVATE_KEY_PEM: ${JWT_PRIVATE_KEY_PEM}
+      JWT_PUBLIC_KEY_PEM: ${JWT_PUBLIC_KEY_PEM}
+
+volumes:
+  master_db_data:
+  shard01_data:
+  shard02_data:
+
+  # ─────────────────────────────────────────────────────────────────────────
+  # HOW TO UPGRADE POSTGRES LATER — unchanged from before, see .env
+  # ─────────────────────────────────────────────────────────────────────────
+
+  # ─────────────────────────────────────────────────────────────────────────
+  # HOW TO UPGRADE TO A NEW POSTGRES VERSION LATER
+  # ─────────────────────────────────────────────────────────────────────────
+  # MINOR version bump (e.g. 18.4 -> 18.5) — always safe, do this freely:
+  #   1. Edit .env, keep the same major number (e.g. stays "18-alpine")
+  #   2. docker compose pull && docker compose up -d
+  #   (data directory format doesn't change within a major version)
+  #
+  # MAJOR version bump (e.g. 18 -> 19) — data format changes, do NOT just edit
+  # .env and restart, or the new image will refuse to start against old data:
+  #   1. docker compose exec postgres-master pg_dumpall -U postgres > backup.sql
+  #      (repeat for each shard container you want to keep)
+  #   2. Edit .env to the new version (e.g. "19-alpine")
+  #   3. docker compose down -v   (-v removes the OLD-format volumes — only
+  #      after your backups above succeeded)
+  #   4. docker compose up -d    (creates fresh volumes on the new version)
+  #   5. Restore: cat backup.sql | docker compose exec -T postgres-master psql -U postgres
+  # ─────────────────────────────────────────────────────────────────────────
+
+  # PostgreSQL Version Upgrade Guide
+
+  # PostgreSQL version `.env` માંથી આવે છે:
+
+  #
+
+  # POSTGRES_VERSION=18.4-alpine
+
+  # ============================================================
+
+  # MINOR VERSION UPGRADE
+
+  # ============================================================
+
+  # Example: 18.4 → 18.5
+
+  #
+
+  # 1. `.env` માં version બદલો:
+
+  # POSTGRES_VERSION=18.5-alpine
+
+  #
+
+  # 2. New image download કરો:
+
+  #  docker compose pull
+
+  #
+
+  # 3. Containers restart કરો:
+
+  #  docker compose up -d
+
+  #
+
+  # 4. Version check કરો:
+
+  #  docker compose exec postgres-master psql -U postgres -c "SELECT version();"
+
+  #
+
+  # Minor upgrade માં સામાન્ય રીતે data volume delete કરવાની જરૂર નથી.
+
+  # ============================================================
+
+  # MAJOR VERSION UPGRADE
+
+  # ============================================================
+
+  # Example: 18 → 19
+
+  #
+
+  # ⚠️ Major upgrade પહેલાં backup જરૂરી છે.
+
+  #
+
+  # 1. Backup લો:
+
+  #  docker compose exec postgres-master pg_dumpall -U postgres > master_backup.sql
+  #  docker compose exec postgres-shard01 pg_dumpall -U postgres > shard01_backup.sql
+  #  docker compose exec postgres-shard02 pg_dumpall -U postgres > shard02_backup.sql
+
+  #
+
+  # 2. `.env` માં new version નાખો:
+
+  # POSTGRES_VERSION=19-alpine
+
+  #
+
+  # 3. Old containers + volumes remove કરો:
+
+  #  docker compose down -v
+
+  #
+
+  # 4. New PostgreSQL start કરો:
+
+  #  docker compose up -d
+
+  #
+
+  # 5. Backup restore કરો:
+
+  #  docker compose exec -T postgres-master psql -U postgres < master_backup.sql
+  #  docker compose exec -T postgres-shard01 psql -U postgres < shard01_backup.sql
+  #  docker compose exec -T postgres-shard02 psql -U postgres < shard02_backup.sql
+
+  #
+
+  # 6. Version check કરો:
+
+#  docker compose exec postgres-master psql -U postgres -c "SELECT version();"
+
+#
+
+# ⚠️ `docker compose down -v` volumes delete કરે છે.
+
+# Backup સફળ થયા પછી જ આ command ચલાવો.

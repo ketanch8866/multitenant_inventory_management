@@ -3,12 +3,10 @@ package com.lirmo.multitenate.controlplane.tenant.application.usecases;
 
 import com.lirmo.multitenate.controlplane.tenant.application.usecases.support.TenantProvisioningOrchestrator;
 import com.lirmo.multitenate.controlplane.tenant.domain.exception.TenantDomainException;
-import com.lirmo.multitenate.controlplane.tenant.domain.model.DbName;
-import com.lirmo.multitenate.controlplane.tenant.domain.model.Tenant;
-import com.lirmo.multitenate.controlplane.tenant.domain.model.TenantSlug;
-import com.lirmo.multitenate.controlplane.tenant.domain.model.TenantStatus;
+import com.lirmo.multitenate.controlplane.tenant.domain.model.*;
 import com.lirmo.multitenate.controlplane.tenant.domain.port.in.command.CreateTenantCommand;
 import com.lirmo.multitenate.controlplane.tenant.domain.port.in.usecases.CreateTenantUseCase;
+import com.lirmo.multitenate.controlplane.tenant.domain.port.out.ShardSelectionStrategy;
 import com.lirmo.multitenate.controlplane.tenant.domain.port.out.TenantRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -23,6 +21,7 @@ import java.time.Instant;
 public class CreateTenantService implements CreateTenantUseCase {
 
   private final TenantRepository tenantRepository;
+  private final ShardSelectionStrategy shardSelectionStrategy;
   private final PasswordEncoder passwordEncoder;
   private final TenantProvisioningOrchestrator orchestrator;
 
@@ -44,8 +43,7 @@ public class CreateTenantService implements CreateTenantUseCase {
     }
     final DbName dbName = DbName.fromSlug(slug);
 
-    // Raw password is hashed immediately and never held onto beyond this
-    // point — the Tenant aggregate only ever carries a hash.
+    final Shard shard = this.shardSelectionStrategy.selectShardForNewTenant();
     final String adminPasswordHash = this.passwordEncoder.encode(command.adminRawPassword());
 
     Tenant tenant = Tenant.builder()
@@ -54,6 +52,7 @@ public class CreateTenantService implements CreateTenantUseCase {
         .email(email)
         .slug(slug)
         .dbName(dbName)
+        .shardId(shard.getId())
         .status(TenantStatus.PROVISIONING)
         .adminUsername(normalize(command.adminUsername()))
         .adminEmail(normalize(command.adminEmail()))

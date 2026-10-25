@@ -1,0 +1,14 @@
+target/
+*.iml
+.idea/
+.vscode/
+.git/
+.gitignore
+docker-compose.yml
+.env
+*.md
+
+# Never let a locally-generated key pair accidentally end up in a build
+# context/image layer — keys are injected via env vars at runtime, see
+# JWT_PRIVATE_KEY_PEM / JWT_PUBLIC_KEY_PEM in the app's own config.
+*.pem

@@ -21,6 +21,18 @@ public class StockMovement {
   private final String comment;
   private final String productId;
 
+  // Required. One per logical client request — lets CreateStockMovementService
+  // detect "this exact request already succeeded" on a retry, instead of
+  // creating a second, duplicate movement. See StockMovementRepository.findByIdempotencyKey.
+  private final String idempotencyKey;
+
+  // Null for a normal movement. Set only on a movement that exists to correct
+  // a previous one (see reverse()) — points at the id of the movement it
+  // corrects. A ledger entry is never edited or deleted after the fact;
+  // mistakes are corrected by inserting a new, opposite-direction entry that
+  // references the original, so the full history stays truthful and auditable.
+  private final String reversalOfMovementId;
+
   private final Long version;
 
   private final Instant createdAt;
@@ -29,8 +41,33 @@ public class StockMovement {
   private final String updatedBy;
   private final Boolean deleted;
 
-  public StockMovement softDelete(final String deletedBy) {
-    return this.toBuilder().deleted(true).updatedAt(Instant.now()).updatedBy(deletedBy).build();
+  // NOTE: there is deliberately no softDelete() here (unlike most other
+  // entities in this codebase). A stock ledger must never let an entry
+  // silently stop counting towards available quantity — that's exactly the
+  // kind of "value moved, but there's no record of why" bug an immutable
+  // ledger exists to prevent. To correct a mistake, create a reversal
+  // instead (see ReverseStockMovementService) — that stays visible in the
+  // history forever, with a reason, rather than vanishing.
+
+  /**
+   * Builds the compensating entry for this movement: same quantity,
+   * opposite type, linked back via reversalOfMovementId. Does not persist —
+   * the caller (ReverseStockMovementService) still goes through the normal
+   * locked-availability-check path, since reversing an IN entry removes
+   * stock and can legitimately fail if that stock is already gone.
+   */
+  public StockMovement reverse(final String reason, final String idempotencyKey, final String reversedBy) {
+    return StockMovement.builder()
+        .typeMvt(this.typeMvt == StockMovementType.IN ? StockMovementType.OUT : StockMovementType.IN)
+        .quantity(this.quantity)
+        .dateMvt(LocalDate.now())
+        .comment(reason)
+        .productId(this.productId)
+        .reversalOfMovementId(this.id)
+        .idempotencyKey(idempotencyKey)
+        .createdBy(reversedBy)
+        .deleted(false)
+        .build();
   }
 
   public void validate() {
@@ -42,6 +79,9 @@ public class StockMovement {
     }
     if (this.productId == null || this.productId.isBlank()) {
       throw StockDomainException.missingProduct();
+    }
+    if (this.idempotencyKey == null || this.idempotencyKey.isBlank()) {
+      throw StockDomainException.missingIdempotencyKey();
     }
   }
 }
