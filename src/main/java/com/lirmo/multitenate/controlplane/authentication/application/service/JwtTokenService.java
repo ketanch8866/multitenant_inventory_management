@@ -4,7 +4,6 @@ package com.lirmo.multitenate.controlplane.authentication.application.service;
 import com.lirmo.multitenate.controlplane.authentication.configuration.JwtProperties;
 import com.lirmo.multitenate.controlplane.authentication.constants.JwtClaimNames;
 import com.lirmo.multitenate.controlplane.authentication.domain.models.TokenClaims;
-import com.lirmo.multitenate.controlplane.authentication.domain.models.TokenType;
 import com.lirmo.multitenate.controlplane.authentication.domain.port.in.TokenService;
 import com.lirmo.multitenate.controlplane.authentication.domain.port.out.RsaKeyProvider;
 import com.lirmo.multitenate.shared.exception.UnauthorizedException;
@@ -18,11 +17,15 @@ import java.security.SecureRandom;
 import java.util.*;
 import java.util.stream.Collectors;
 
+/**
+ * Issues and verifies access tokens. Refresh tokens are opaque and live in {@link RefreshTokenService}.
+ */
 @Component
 @Slf4j
 public class JwtTokenService implements TokenService {
 
   private static final String ISSUER = "lirmo-saas-app";
+  private static final String ACCESS_TOKEN_USE = "access";
   private static final String ROLES_DELIMITER = ",";
   private static final String INVALID_TOKEN = "Invalid token";
   private static final long CLOCK_SKEW_SECONDS = 30;
@@ -48,31 +51,32 @@ public class JwtTokenService implements TokenService {
   public String generateAccessToken(@NotBlank final String userId,
                                     final String tenantId,
                                     final Set<String> roles,
-                                    final TokenClaims.PrincipalType type
-  ) {
-    return buildToken(TokenType.ACCESS, userId, tenantId, roles, type);
-  }
+                                    final TokenClaims.PrincipalType type) {
+    final Date now = new Date();
+    final Date expiration = new Date(now.getTime() + this.jwtProperties.accessTokenExpiration().toMillis());
+    final String rolesClaim = roles == null ? "" : String.join(ROLES_DELIMITER, roles);
 
-  @Override
-  public String generateRefreshToken(@NotBlank final String userId,
-                                     final String tenantId,
-                                     final Set<String> roles, final TokenClaims.PrincipalType type) {
-    return buildToken(TokenType.REFRESH, userId, tenantId, roles, type);
+    return Jwts.builder()
+        .id(newTokenId())
+        .subject(userId)
+        .claims(Map.of(
+            JwtClaimNames.TENANT_ID, tenantId,
+            JwtClaimNames.ROLES, rolesClaim,
+            JwtClaimNames.PRINCIPAL_TYPE, type.name(),
+            JwtClaimNames.TOKEN_USE, ACCESS_TOKEN_USE
+        ))
+        .audience().add(type.audience()).and()
+        .issuedAt(now)
+        .expiration(expiration)
+        .issuer(ISSUER)
+        .signWith(this.keyProvider.privateKey(), Jwts.SIG.RS512)
+        .compact();
   }
 
   @Override
   public TokenClaims parseAccessToken(final String token) throws UnauthorizedException {
-    return parse(token, TokenType.ACCESS);
-  }
-
-  @Override
-  public TokenClaims parseRefreshToken(final String token) throws UnauthorizedException {
-    return parse(token, TokenType.REFRESH);
-  }
-
-  private TokenClaims parse(final String token, final TokenType expected) {
     final Claims claims = parseAndVerify(token);
-    requireTokenType(claims, expected);
+    requireAccessTokenUse(claims);
     final TokenClaims.PrincipalType principalType = principalTypeOf(claims);
     requireAudience(claims, principalType);
     return new TokenClaims(
@@ -80,15 +84,14 @@ public class JwtTokenService implements TokenService {
         claims.get(JwtClaimNames.TENANT_ID, String.class),
         parseRoles(claims.get(JwtClaimNames.ROLES, String.class)),
         principalType,
-        expected,
         claims.getId()
     );
   }
 
-  private void requireTokenType(final Claims claims, final TokenType expected) {
+  private void requireAccessTokenUse(final Claims claims) {
     final String actual = claims.get(JwtClaimNames.TOKEN_USE, String.class);
-    if (!expected.claimValue().equals(actual)) {
-      log.warn("Token rejected - missing or wrong token_use, expected '{}'", expected.claimValue());
+    if (!ACCESS_TOKEN_USE.equals(actual)) {
+      log.warn("Token rejected - missing or wrong token_use, expected '{}'", ACCESS_TOKEN_USE);
       throw new UnauthorizedException(INVALID_TOKEN);
     }
   }
@@ -118,31 +121,6 @@ public class JwtTokenService implements TokenService {
         .map(String::trim)
         .filter(role -> !role.isEmpty())
         .collect(Collectors.toUnmodifiableSet());
-  }
-
-  private String buildToken(final TokenType type,
-                            final String userId,
-                            final String tenantId,
-                            final Set<String> roles, final TokenClaims.PrincipalType principalType) {
-    final Date now = new Date();
-    final Date expiration = new Date(now.getTime() + type.expirationOf(this.jwtProperties).toMillis());
-    final String rolesClaim = roles == null ? "" : String.join(ROLES_DELIMITER, roles);
-
-    return Jwts.builder()
-        .id(newTokenId())
-        .subject(userId)
-        .claims(Map.of(
-            JwtClaimNames.TENANT_ID, tenantId,
-            JwtClaimNames.ROLES, rolesClaim,
-            JwtClaimNames.PRINCIPAL_TYPE, principalType.name(),
-            JwtClaimNames.TOKEN_USE, type.claimValue()
-        ))
-        .audience().add(principalType.audience()).and()
-        .issuedAt(now)
-        .expiration(expiration)
-        .issuer(ISSUER)
-        .signWith(this.keyProvider.privateKey(), Jwts.SIG.RS512)
-        .compact();
   }
 
   private String newTokenId() {

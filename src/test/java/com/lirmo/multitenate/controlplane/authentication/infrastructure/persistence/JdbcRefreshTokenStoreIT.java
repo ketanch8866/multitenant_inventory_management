@@ -3,6 +3,7 @@ package com.lirmo.multitenate.controlplane.authentication.infrastructure.persist
 import com.lirmo.multitenate.controlplane.authentication.domain.models.ClientContext;
 import com.lirmo.multitenate.controlplane.authentication.domain.models.RefreshPrincipal;
 import com.lirmo.multitenate.controlplane.authentication.domain.models.RefreshTokenRecord;
+import com.lirmo.multitenate.controlplane.authentication.domain.models.TokenClaims;
 import com.lirmo.multitenate.testsupport.PostgresTestSupport;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
@@ -34,6 +35,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class JdbcRefreshTokenStoreIT {
 
   private static final Instant NOW = Instant.parse("2026-10-24T10:00:00Z");
+  private static final TokenClaims.PrincipalType TENANT_USER = TokenClaims.PrincipalType.TENANT_USER;
 
   private static JdbcRefreshTokenStore store;
   private static JdbcClient jdbc;
@@ -72,11 +74,11 @@ class JdbcRefreshTokenStoreIT {
     final RefreshTokenRecord token = tenantToken(randomHash(), UUID.randomUUID(), NOW.plus(Duration.ofDays(30)));
     store.insert(token);
 
-    final RefreshTokenRecord consumed = store.consumeActive(token.tokenHash(), NOW.plusSeconds(60)).orElseThrow();
+    final RefreshTokenRecord consumed = store.consumeActive(token.tokenHash(), TENANT_USER, NOW.plusSeconds(60)).orElseThrow();
 
     assertEquals(NOW.plusSeconds(60), consumed.rotatedAt());
     assertEquals(token.familyId(), consumed.familyId());
-    assertTrue(store.consumeActive(token.tokenHash(), NOW.plusSeconds(61)).isEmpty(),
+    assertTrue(store.consumeActive(token.tokenHash(), TENANT_USER, NOW.plusSeconds(61)).isEmpty(),
         "a token can be exchanged only once");
   }
 
@@ -92,7 +94,7 @@ class JdbcRefreshTokenStoreIT {
       for (int i = 0; i < contenders; i++) {
         outcomes.add(pool.submit(() -> {
           start.await();
-          return store.consumeActive(token.tokenHash(), NOW).isPresent();
+          return store.consumeActive(token.tokenHash(), TENANT_USER, NOW).isPresent();
         }));
       }
       start.countDown();
@@ -111,12 +113,22 @@ class JdbcRefreshTokenStoreIT {
   }
 
   @Test
+  void consumeActiveIgnoresTokensOfTheOtherPrincipalType() {
+    final RefreshTokenRecord token = tenantToken(randomHash(), UUID.randomUUID(), NOW.plus(Duration.ofDays(30)));
+    store.insert(token);
+
+    assertTrue(store.consumeActive(token.tokenHash(), TokenClaims.PrincipalType.PLATFORM_USER, NOW.plusSeconds(1)).isEmpty());
+    assertTrue(store.consumeActive(token.tokenHash(), TENANT_USER, NOW.plusSeconds(2)).isPresent(),
+        "an attempt with the wrong type must not consume the token");
+  }
+
+  @Test
   void tokenCannotBeConsumedAtOrAfterItsExpiry() {
     final RefreshTokenRecord token = tenantToken(randomHash(), UUID.randomUUID(), NOW.plusSeconds(60));
     store.insert(token);
 
-    assertTrue(store.consumeActive(token.tokenHash(), NOW.plusSeconds(60)).isEmpty(), "expiry is exclusive");
-    assertTrue(store.consumeActive(token.tokenHash(), NOW.plusSeconds(3600)).isEmpty());
+    assertTrue(store.consumeActive(token.tokenHash(), TENANT_USER, NOW.plusSeconds(60)).isEmpty(), "expiry is exclusive");
+    assertTrue(store.consumeActive(token.tokenHash(), TENANT_USER, NOW.plusSeconds(3600)).isEmpty());
   }
 
   @Test
@@ -124,7 +136,7 @@ class JdbcRefreshTokenStoreIT {
     final RefreshTokenRecord token = tenantToken(randomHash(), UUID.randomUUID(), NOW.plusSeconds(60));
     store.insert(token);
 
-    assertTrue(store.consumeActive(token.tokenHash(), NOW.plusSeconds(59)).isPresent());
+    assertTrue(store.consumeActive(token.tokenHash(), TENANT_USER, NOW.plusSeconds(59)).isPresent());
   }
 
   @Test
@@ -135,7 +147,7 @@ class JdbcRefreshTokenStoreIT {
 
     store.revokeFamily(family, NOW);
 
-    assertTrue(store.consumeActive(token.tokenHash(), NOW.plusSeconds(1)).isEmpty());
+    assertTrue(store.consumeActive(token.tokenHash(), TENANT_USER, NOW.plusSeconds(1)).isEmpty());
   }
 
   @Test

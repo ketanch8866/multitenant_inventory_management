@@ -1,9 +1,9 @@
 package com.lirmo.multitenate.controlplane.authentication.infrastructure.persistence;
 
-
 import com.lirmo.multitenate.controlplane.authentication.domain.models.ClientContext;
 import com.lirmo.multitenate.controlplane.authentication.domain.models.RefreshPrincipal;
 import com.lirmo.multitenate.controlplane.authentication.domain.models.RefreshTokenRecord;
+import com.lirmo.multitenate.controlplane.authentication.domain.models.TokenClaims;
 import com.lirmo.multitenate.controlplane.authentication.domain.port.out.RefreshTokenStore;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.jdbc.core.RowMapper;
@@ -45,6 +45,7 @@ public class JdbcRefreshTokenStore implements RefreshTokenStore {
       UPDATE refresh_tokens
          SET rotated_at = :now
        WHERE token_hash = :tokenHash
+         AND principal_type = :principalType
          AND rotated_at IS NULL
          AND revoked_at IS NULL
          AND expires_at > :now
@@ -96,13 +97,6 @@ public class JdbcRefreshTokenStore implements RefreshTokenStore {
     };
   }
 
-  private static String principalTypeOf(final RefreshPrincipal principal) {
-    return switch (principal) {
-      case RefreshPrincipal.OfTenantUser tenantUser -> TENANT_USER;
-      case RefreshPrincipal.OfPlatformUser platformUser -> PLATFORM_USER;
-    };
-  }
-
   private static String tenantIdOf(final RefreshPrincipal principal) {
     return principal instanceof RefreshPrincipal.OfTenantUser tenantUser ? tenantUser.tenantId() : null;
   }
@@ -122,7 +116,7 @@ public class JdbcRefreshTokenStore implements RefreshTokenStore {
         .param("id", token.id())
         .param("familyId", token.familyId())
         .param("tokenHash", token.tokenHash())
-        .param("principalType", principalTypeOf(token.principal()))
+        .param("principalType", token.principal().type().name())
         .param("principalId", token.principal().id())
         .param("tenantId", tenantIdOf(token.principal()), Types.VARCHAR)
         .param("issuedAt", utc(token.issuedAt()))
@@ -133,9 +127,12 @@ public class JdbcRefreshTokenStore implements RefreshTokenStore {
   }
 
   @Override
-  public Optional<RefreshTokenRecord> consumeActive(final String tokenHash, final Instant now) {
+  public Optional<RefreshTokenRecord> consumeActive(final String tokenHash,
+                                                    final TokenClaims.PrincipalType principalType,
+                                                    final Instant now) {
     return this.jdbc.sql(CONSUME_ACTIVE)
         .param("tokenHash", tokenHash)
+        .param("principalType", principalType.name())
         .param("now", utc(now))
         .query(ROW_MAPPER)
         .optional();

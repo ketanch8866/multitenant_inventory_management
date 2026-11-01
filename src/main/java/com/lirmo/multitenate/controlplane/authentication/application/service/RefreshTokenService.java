@@ -2,10 +2,7 @@ package com.lirmo.multitenate.controlplane.authentication.application.service;
 
 import com.lirmo.multitenate.controlplane.authentication.application.service.support.RefreshTokenCodec;
 import com.lirmo.multitenate.controlplane.authentication.configuration.JwtProperties;
-import com.lirmo.multitenate.controlplane.authentication.domain.models.ClientContext;
-import com.lirmo.multitenate.controlplane.authentication.domain.models.RefreshPrincipal;
-import com.lirmo.multitenate.controlplane.authentication.domain.models.RefreshTokenRecord;
-import com.lirmo.multitenate.controlplane.authentication.domain.models.RefreshTokenRotation;
+import com.lirmo.multitenate.controlplane.authentication.domain.models.*;
 import com.lirmo.multitenate.controlplane.authentication.domain.models.RefreshTokenRotation.Reason;
 import com.lirmo.multitenate.controlplane.authentication.domain.port.in.RefreshTokenUseCase;
 import com.lirmo.multitenate.controlplane.authentication.domain.port.out.RefreshTokenStore;
@@ -18,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -29,6 +27,10 @@ public class RefreshTokenService implements RefreshTokenUseCase {
   private final IdGenerator ids;
   private final JwtProperties jwtProperties;
   private final Clock clock;
+
+  private static RefreshTokenRotation rejected(final Reason reason) {
+    return new RefreshTokenRotation.Rejected(reason);
+  }
 
   @Override
   @Transactional(transactionManager = "masterTransactionManager")
@@ -47,15 +49,23 @@ public class RefreshTokenService implements RefreshTokenUseCase {
    */
   @Override
   @Transactional(transactionManager = "masterTransactionManager")
-  public RefreshTokenRotation rotate(final String rawToken, final ClientContext client) {
+  public RefreshTokenRotation rotate(final String rawToken, final TokenClaims.PrincipalType expectedType,
+                                     final ClientContext client) {
     if (!this.codec.isWellFormed(rawToken)) {
-      return new RefreshTokenRotation.Rejected(Reason.UNKNOWN);
+      return rejected(Reason.UNKNOWN);
     }
     final Instant now = this.clock.instant();
     final String hash = this.codec.hash(rawToken);
-    return this.store.consumeActive(hash, now)
+    return this.store.consumeActive(hash, expectedType, now)
         .<RefreshTokenRotation>map(consumed -> successorOf(consumed, now, client))
-        .orElseGet(() -> refusalFor(hash, now));
+        .orElseGet(() -> refusalFor(hash, expectedType, now));
+  }
+
+  @Override
+  @Transactional(transactionManager = "masterTransactionManager")
+  public void revokeFamily(final UUID familyId) {
+    final int revoked = this.store.revokeFamily(familyId, this.clock.instant());
+    log.info("Refresh token family {} revoked ({} tokens)", familyId, revoked);
   }
 
   private RefreshTokenRotation successorOf(final RefreshTokenRecord consumed, final Instant now,
@@ -67,23 +77,26 @@ public class RefreshTokenService implements RefreshTokenUseCase {
     return new RefreshTokenRotation.Rotated(newRawToken, consumed.principal(), consumed.familyId());
   }
 
-  private RefreshTokenRotation refusalFor(final String hash, final Instant now) {
+  private RefreshTokenRotation refusalFor(final String hash, final TokenClaims.PrincipalType expectedType,
+                                          final Instant now) {
     final Optional<RefreshTokenRecord> found = this.store.findByHash(hash);
-    if (found.isEmpty()) {
-      return new RefreshTokenRotation.Rejected(Reason.UNKNOWN);
+    // A token of the other principal type is none of this caller's business. Acting on it would let the tenant
+    // endpoint end platform sessions, or the other way round.
+    if (found.isEmpty() || found.get().principal().type() != expectedType) {
+      return rejected(Reason.UNKNOWN);
     }
     final RefreshTokenRecord token = found.get();
     if (token.isRevoked()) {
-      return new RefreshTokenRotation.Rejected(Reason.REVOKED);
+      return rejected(Reason.REVOKED);
     }
     if (token.isRotated()) {
       final int revoked = this.store.revokeFamily(token.familyId(), now);
       log.warn("Refresh token reuse detected - family {} revoked ({} tokens)", token.familyId(), revoked);
-      return new RefreshTokenRotation.Rejected(Reason.REUSE_DETECTED);
+      return rejected(Reason.REUSE_DETECTED);
     }
     if (token.isExpiredAt(now)) {
-      return new RefreshTokenRotation.Rejected(Reason.EXPIRED);
+      return rejected(Reason.EXPIRED);
     }
-    return new RefreshTokenRotation.Rejected(Reason.UNKNOWN);
+    return rejected(Reason.UNKNOWN);
   }
 }

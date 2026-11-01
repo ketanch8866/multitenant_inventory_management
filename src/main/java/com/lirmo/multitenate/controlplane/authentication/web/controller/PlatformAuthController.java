@@ -4,6 +4,8 @@ import com.lirmo.multitenate.controlplane.authentication.application.service.Pla
 import com.lirmo.multitenate.controlplane.authentication.web.dto.PlatformLoginRequest;
 import com.lirmo.multitenate.controlplane.authentication.web.dto.PlatformLoginResponse;
 import com.lirmo.multitenate.controlplane.authentication.web.dto.RefreshTokenRequest;
+import com.lirmo.multitenate.controlplane.authentication.web.support.RequestClientContext;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -22,12 +24,14 @@ public class PlatformAuthController {
   private final PlatformAuthenticationService service;
 
   @PostMapping("/login")
-  public ResponseEntity<PlatformLoginResponse> login(@Valid @RequestBody final PlatformLoginRequest request) {
-    return ResponseEntity.ok(this.service.login(request));
+  public ResponseEntity<PlatformLoginResponse> login(@Valid @RequestBody final PlatformLoginRequest request,
+                                                     final HttpServletRequest httpRequest) {
+    return ResponseEntity.ok(this.service.login(request, RequestClientContext.of(httpRequest)));
   }
 
   @PostMapping("/refresh")
-  public ResponseEntity<PlatformLoginResponse> refresh(@Valid @RequestBody final RefreshTokenRequest request) {
-    return ResponseEntity.ok(this.service.refresh(request));
+  public ResponseEntity<PlatformLoginResponse> refresh(@Valid @RequestBody final RefreshTokenRequest request,
+                                                       final HttpServletRequest httpRequest) {
+    return ResponseEntity.ok(this.service.refresh(request, RequestClientContext.of(httpRequest)));
   }
 }

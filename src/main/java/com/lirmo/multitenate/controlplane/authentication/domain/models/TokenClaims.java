@@ -7,7 +7,6 @@ public record TokenClaims(
     String tenantId,
     Set<String> roles,
     PrincipalType principalType,
-    TokenType tokenType,
     String tokenId
 ) {
   public TokenClaims {

@@ -7,20 +7,14 @@ import com.lirmo.multitenate.controlplane.authentication.domain.models.RefreshPr
 import com.lirmo.multitenate.controlplane.authentication.domain.models.RefreshTokenRecord;
 import com.lirmo.multitenate.controlplane.authentication.domain.models.RefreshTokenRotation;
 import com.lirmo.multitenate.controlplane.authentication.domain.models.RefreshTokenRotation.Reason;
-import com.lirmo.multitenate.controlplane.authentication.domain.port.out.RefreshTokenStore;
-import com.lirmo.multitenate.shared.id.IdGenerator;
+import com.lirmo.multitenate.controlplane.authentication.domain.models.TokenClaims.PrincipalType;
+import com.lirmo.multitenate.testsupport.InMemoryRefreshTokenStore;
+import com.lirmo.multitenate.testsupport.MutableClock;
+import com.lirmo.multitenate.testsupport.SequentialIdGenerator;
 import org.junit.jupiter.api.Test;
 
-import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.ZoneId;
-import java.time.ZoneOffset;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -35,6 +29,7 @@ class RefreshTokenServiceTest {
   private static final Duration LIFETIME = Duration.ofDays(30);
   private static final ClientContext CLIENT = new ClientContext("203.0.113.7", "JUnit");
   private static final RefreshPrincipal TENANT_USER = new RefreshPrincipal.OfTenantUser("user-1", "tenant-1");
+  private static final PrincipalType TENANT = PrincipalType.TENANT_USER;
 
   private final MutableClock clock = new MutableClock(START);
   private final InMemoryRefreshTokenStore store = new InMemoryRefreshTokenStore();
@@ -71,7 +66,7 @@ class RefreshTokenServiceTest {
     this.clock.advance(Duration.ofDays(1));
 
     final RefreshTokenRotation.Rotated rotated = assertInstanceOf(
-        RefreshTokenRotation.Rotated.class, this.service.rotate(first, CLIENT));
+        RefreshTokenRotation.Rotated.class, this.service.rotate(first, TENANT, CLIENT));
 
     assertNotEquals(first, rotated.newRawToken());
     assertEquals(family, rotated.familyId());
@@ -89,7 +84,7 @@ class RefreshTokenServiceTest {
     String current = this.service.issue(TENANT_USER, CLIENT);
 
     for (int i = 0; i < 5; i++) {
-      current = assertInstanceOf(RefreshTokenRotation.Rotated.class, this.service.rotate(current, CLIENT))
+      current = assertInstanceOf(RefreshTokenRotation.Rotated.class, this.service.rotate(current, TENANT, CLIENT))
           .newRawToken();
     }
 
@@ -100,15 +95,15 @@ class RefreshTokenServiceTest {
   void reusingAnExchangedTokenRevokesTheWholeFamily() {
     final String first = this.service.issue(TENANT_USER, CLIENT);
     final RefreshTokenRotation.Rotated second = assertInstanceOf(
-        RefreshTokenRotation.Rotated.class, this.service.rotate(first, CLIENT));
+        RefreshTokenRotation.Rotated.class, this.service.rotate(first, TENANT, CLIENT));
 
-    assertEquals(new RefreshTokenRotation.Rejected(Reason.REUSE_DETECTED), this.service.rotate(first, CLIENT));
+    assertEquals(new RefreshTokenRotation.Rejected(Reason.REUSE_DETECTED), this.service.rotate(first, TENANT, CLIENT));
 
     assertEquals(new RefreshTokenRotation.Rejected(Reason.REVOKED),
-        this.service.rotate(second.newRawToken(), CLIENT),
+        this.service.rotate(second.newRawToken(), TENANT, CLIENT),
         "the legitimate successor dies with its family");
     assertEquals(new RefreshTokenRotation.Rejected(Reason.REVOKED),
-        this.service.rotate(first, CLIENT),
+        this.service.rotate(first, TENANT, CLIENT),
         "a replay after revocation is just a revoked token");
     assertTrue(this.store.all().stream().allMatch(RefreshTokenRecord::isRevoked));
   }
@@ -117,19 +112,53 @@ class RefreshTokenServiceTest {
   void reuseInOneFamilyLeavesOtherFamiliesAlone() {
     final String victimToken = this.service.issue(TENANT_USER, CLIENT);
     final String bystanderToken = this.service.issue(new RefreshPrincipal.OfTenantUser("user-2", "tenant-1"), CLIENT);
-    this.service.rotate(victimToken, CLIENT);
-    this.service.rotate(victimToken, CLIENT);
+    this.service.rotate(victimToken, TENANT, CLIENT);
+    this.service.rotate(victimToken, TENANT, CLIENT);
 
-    assertInstanceOf(RefreshTokenRotation.Rotated.class, this.service.rotate(bystanderToken, CLIENT));
+    assertInstanceOf(RefreshTokenRotation.Rotated.class, this.service.rotate(bystanderToken, TENANT, CLIENT));
+  }
+
+  @Test
+  void aTokenOfTheOtherPrincipalTypeIsUnknownAndLeftUntouched() {
+    final String rawToken = this.service.issue(TENANT_USER, CLIENT);
+
+    assertEquals(new RefreshTokenRotation.Rejected(Reason.UNKNOWN),
+        this.service.rotate(rawToken, PrincipalType.PLATFORM_USER, CLIENT));
+
+    assertInstanceOf(RefreshTokenRotation.Rotated.class, this.service.rotate(rawToken, TENANT, CLIENT));
+  }
+
+  @Test
+  void presentingAnExchangedTokenToTheWrongEndpointDoesNotEndTheSession() {
+    final String first = this.service.issue(TENANT_USER, CLIENT);
+    final RefreshTokenRotation.Rotated second = assertInstanceOf(
+        RefreshTokenRotation.Rotated.class, this.service.rotate(first, TENANT, CLIENT));
+
+    assertEquals(new RefreshTokenRotation.Rejected(Reason.UNKNOWN),
+        this.service.rotate(first, PrincipalType.PLATFORM_USER, CLIENT));
+
+    assertInstanceOf(RefreshTokenRotation.Rotated.class, this.service.rotate(second.newRawToken(), TENANT, CLIENT));
+  }
+
+  @Test
+  void revokingAFamilyEndsEveryTokenOfTheSession() {
+    final String first = this.service.issue(TENANT_USER, CLIENT);
+    final RefreshTokenRotation.Rotated second = assertInstanceOf(
+        RefreshTokenRotation.Rotated.class, this.service.rotate(first, TENANT, CLIENT));
+
+    this.service.revokeFamily(second.familyId());
+
+    assertEquals(new RefreshTokenRotation.Rejected(Reason.REVOKED),
+        this.service.rotate(second.newRawToken(), TENANT, CLIENT));
   }
 
   @Test
   void unknownAndMalformedTokensAreRefusedWithoutTouchingTheStore() {
     final RefreshTokenRotation unknown = new RefreshTokenRotation.Rejected(Reason.UNKNOWN);
 
-    assertEquals(unknown, this.service.rotate("short", CLIENT));
-    assertEquals(unknown, this.service.rotate(null, CLIENT));
-    assertEquals(unknown, this.service.rotate(this.codec.newToken(), CLIENT));
+    assertEquals(unknown, this.service.rotate("short", TENANT, CLIENT));
+    assertEquals(unknown, this.service.rotate(null, TENANT, CLIENT));
+    assertEquals(unknown, this.service.rotate(this.codec.newToken(), TENANT, CLIENT));
     assertEquals(0, this.store.size());
   }
 
@@ -138,7 +167,7 @@ class RefreshTokenServiceTest {
     final String rawToken = this.service.issue(TENANT_USER, CLIENT);
     this.clock.advance(LIFETIME.plusDays(1));
 
-    assertEquals(new RefreshTokenRotation.Rejected(Reason.EXPIRED), this.service.rotate(rawToken, CLIENT));
+    assertEquals(new RefreshTokenRotation.Rejected(Reason.EXPIRED), this.service.rotate(rawToken, TENANT, CLIENT));
 
     assertFalse(this.store.only().isRevoked());
   }
@@ -148,7 +177,7 @@ class RefreshTokenServiceTest {
     final String rawToken = this.service.issue(TENANT_USER, CLIENT);
     this.clock.advance(LIFETIME);
 
-    assertEquals(new RefreshTokenRotation.Rejected(Reason.EXPIRED), this.service.rotate(rawToken, CLIENT));
+    assertEquals(new RefreshTokenRotation.Rejected(Reason.EXPIRED), this.service.rotate(rawToken, TENANT, CLIENT));
   }
 
   @Test
@@ -157,111 +186,12 @@ class RefreshTokenServiceTest {
     final String first = this.service.issue(platformUser, CLIENT);
 
     final RefreshTokenRotation.Rotated rotated = assertInstanceOf(
-        RefreshTokenRotation.Rotated.class, this.service.rotate(first, CLIENT));
+        RefreshTokenRotation.Rotated.class, this.service.rotate(first, PrincipalType.PLATFORM_USER, CLIENT));
 
     assertEquals(platformUser, rotated.principal());
   }
 
   private RefreshTokenRecord recordOf(final String rawToken) {
     return this.store.findByHash(this.codec.hash(rawToken)).orElseThrow();
-  }
-
-  private static final class MutableClock extends Clock {
-
-    private Instant now;
-
-    private MutableClock(final Instant start) {
-      this.now = start;
-    }
-
-    private void advance(final Duration duration) {
-      this.now = this.now.plus(duration);
-    }
-
-    @Override
-    public ZoneId getZone() {
-      return ZoneOffset.UTC;
-    }
-
-    @Override
-    public Clock withZone(final ZoneId zone) {
-      return this;
-    }
-
-    @Override
-    public Instant instant() {
-      return this.now;
-    }
-  }
-
-  private static final class SequentialIdGenerator implements IdGenerator {
-
-    private long next;
-
-    @Override
-    public UUID newId() {
-      this.next++;
-      return new UUID(0L, this.next);
-    }
-  }
-
-  private static final class InMemoryRefreshTokenStore implements RefreshTokenStore {
-
-    private final Map<String, RefreshTokenRecord> byHash = new LinkedHashMap<>();
-
-    @Override
-    public void insert(final RefreshTokenRecord token) {
-      if (this.byHash.putIfAbsent(token.tokenHash(), token) != null) {
-        throw new IllegalStateException("duplicate token hash");
-      }
-    }
-
-    @Override
-    public Optional<RefreshTokenRecord> consumeActive(final String tokenHash, final Instant now) {
-      final RefreshTokenRecord token = this.byHash.get(tokenHash);
-      if (token == null || token.isRotated() || token.isRevoked() || token.isExpiredAt(now)) {
-        return Optional.empty();
-      }
-      final RefreshTokenRecord rotated = copyOf(token, now, token.revokedAt());
-      this.byHash.put(tokenHash, rotated);
-      return Optional.of(rotated);
-    }
-
-    @Override
-    public Optional<RefreshTokenRecord> findByHash(final String tokenHash) {
-      return Optional.ofNullable(this.byHash.get(tokenHash));
-    }
-
-    @Override
-    public int revokeFamily(final UUID familyId, final Instant now) {
-      int revoked = 0;
-      for (final Map.Entry<String, RefreshTokenRecord> entry : this.byHash.entrySet()) {
-        final RefreshTokenRecord token = entry.getValue();
-        if (token.familyId().equals(familyId) && !token.isRevoked()) {
-          entry.setValue(copyOf(token, token.rotatedAt(), now));
-          revoked++;
-        }
-      }
-      return revoked;
-    }
-
-    private int size() {
-      return this.byHash.size();
-    }
-
-    private List<RefreshTokenRecord> all() {
-      return new ArrayList<>(this.byHash.values());
-    }
-
-    private RefreshTokenRecord only() {
-      assertEquals(1, this.byHash.size());
-      return this.byHash.values().iterator().next();
-    }
-
-    private static RefreshTokenRecord copyOf(final RefreshTokenRecord token, final Instant rotatedAt,
-                                             final Instant revokedAt) {
-      return new RefreshTokenRecord(token.id(), token.familyId(), token.tokenHash(), token.principal(),
-          token.issuedAt(), token.expiresAt(), rotatedAt, revokedAt, token.client());
-    }
   }
 }
