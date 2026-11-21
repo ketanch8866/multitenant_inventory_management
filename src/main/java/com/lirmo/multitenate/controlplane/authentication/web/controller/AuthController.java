@@ -36,4 +36,13 @@ public class AuthController {
                                                final HttpServletRequest httpRequest) {
     return ResponseEntity.ok(this.authenticationUseCase.refresh(request, RequestClientContext.of(httpRequest)));
   }
+
+  /**
+   * Public on purpose: the refresh token is the credential, and an expired access token must not block logging out.
+   */
+  @PostMapping("/logout")
+  public ResponseEntity<Void> logout(@Valid @RequestBody final RefreshTokenRequest request) {
+    this.authenticationUseCase.logout(request);
+    return ResponseEntity.noContent().build();
+  }
 }

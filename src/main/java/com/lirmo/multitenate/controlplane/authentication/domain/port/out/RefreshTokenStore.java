@@ -24,4 +24,14 @@ public interface RefreshTokenStore {
    * Revokes every not-yet-revoked token of the family and returns how many that was.
    */
   int revokeFamily(UUID familyId, Instant now);
+
+  /**
+   * Revokes every live token of one principal, whichever family it belongs to, and returns how many that was.
+   */
+  int revokeAllOf(TokenClaims.PrincipalType principalType, String principalId, Instant now);
+
+  /**
+   * Revokes every live token of every user of one tenant and returns how many that was.
+   */
+  int revokeAllOfTenant(String tenantId, Instant now);
 }

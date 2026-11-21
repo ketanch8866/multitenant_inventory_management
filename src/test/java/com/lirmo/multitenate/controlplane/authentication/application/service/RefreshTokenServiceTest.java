@@ -17,11 +17,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
 class RefreshTokenServiceTest {
 
@@ -189,6 +185,58 @@ class RefreshTokenServiceTest {
         RefreshTokenRotation.Rotated.class, this.service.rotate(first, PrincipalType.PLATFORM_USER, CLIENT));
 
     assertEquals(platformUser, rotated.principal());
+  }
+
+  @Test
+  void logoutEndsTheSessionTheTokenBelongsTo() {
+    final String first = this.service.issue(TENANT_USER, CLIENT);
+    final RefreshTokenRotation.Rotated second = assertInstanceOf(
+        RefreshTokenRotation.Rotated.class, this.service.rotate(first, TENANT, CLIENT));
+
+    this.service.logout(second.newRawToken(), TENANT);
+
+    assertEquals(new RefreshTokenRotation.Rejected(Reason.REVOKED),
+        this.service.rotate(second.newRawToken(), TENANT, CLIENT));
+  }
+
+  @Test
+  void logoutIsSilentAndHarmlessForTokensItDoesNotRecognise() {
+    final String rawToken = this.service.issue(TENANT_USER, CLIENT);
+
+    this.service.logout("short", TENANT);
+    this.service.logout(null, TENANT);
+    this.service.logout(this.codec.newToken(), TENANT);
+    this.service.logout(rawToken, PrincipalType.PLATFORM_USER);
+
+    assertInstanceOf(RefreshTokenRotation.Rotated.class, this.service.rotate(rawToken, TENANT, CLIENT));
+  }
+
+  @Test
+  void revokingTheSessionsOfAUserEndsAllHisLoginsButNobodyElses() {
+    final String firstLogin = this.service.issue(TENANT_USER, CLIENT);
+    final String secondLogin = this.service.issue(TENANT_USER, CLIENT);
+    final String otherUser = this.service.issue(new RefreshPrincipal.OfTenantUser("user-2", "tenant-1"), CLIENT);
+
+    this.service.revokeSessionsOf(TENANT, "user-1");
+
+    final RefreshTokenRotation revoked = new RefreshTokenRotation.Rejected(Reason.REVOKED);
+    assertEquals(revoked, this.service.rotate(firstLogin, TENANT, CLIENT));
+    assertEquals(revoked, this.service.rotate(secondLogin, TENANT, CLIENT));
+    assertInstanceOf(RefreshTokenRotation.Rotated.class, this.service.rotate(otherUser, TENANT, CLIENT));
+  }
+
+  @Test
+  void revokingTheSessionsOfATenantEndsEveryUserOfThatTenantOnly() {
+    final String inTenantOne = this.service.issue(new RefreshPrincipal.OfTenantUser("user-1", "tenant-1"), CLIENT);
+    final String inTenantTwo = this.service.issue(new RefreshPrincipal.OfTenantUser("user-9", "tenant-2"), CLIENT);
+    final String platform = this.service.issue(new RefreshPrincipal.OfPlatformUser("root-1"), CLIENT);
+
+    this.service.revokeSessionsOfTenant("tenant-1");
+
+    assertEquals(new RefreshTokenRotation.Rejected(Reason.REVOKED), this.service.rotate(inTenantOne, TENANT, CLIENT));
+    assertInstanceOf(RefreshTokenRotation.Rotated.class, this.service.rotate(inTenantTwo, TENANT, CLIENT));
+    assertInstanceOf(RefreshTokenRotation.Rotated.class,
+        this.service.rotate(platform, PrincipalType.PLATFORM_USER, CLIENT));
   }
 
   private RefreshTokenRecord recordOf(final String rawToken) {

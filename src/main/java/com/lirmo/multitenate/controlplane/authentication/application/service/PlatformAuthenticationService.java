@@ -65,6 +65,14 @@ public class PlatformAuthenticationService {
     };
   }
 
+  public void logout(final RefreshTokenRequest request) {
+    this.refreshTokens.logout(request.refreshToken(), TokenClaims.PrincipalType.PLATFORM_USER);
+  }
+
+  public void logoutEverywhere(final String userId) {
+    this.refreshTokens.revokeSessionsOf(TokenClaims.PrincipalType.PLATFORM_USER, userId);
+  }
+
   private UnauthorizedException refused(final RefreshTokenRotation.Rejected rejected) {
     log.warn("Platform refresh refused - reason: {}", rejected.reason());
     return new UnauthorizedException(INVALID_REFRESH_TOKEN_MESSAGE);

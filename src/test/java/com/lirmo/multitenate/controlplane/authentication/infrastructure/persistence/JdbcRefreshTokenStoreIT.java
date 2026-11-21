@@ -20,18 +20,13 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
+import java.util.concurrent.*;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
-/** The SQL that makes rotation safe, run against a real PostgreSQL 18 with the real V4 migration. */
+/**
+ * The SQL that makes rotation safe, run against a real PostgreSQL 18 with the real V4 migration.
+ */
 class JdbcRefreshTokenStoreIT {
 
   private static final Instant NOW = Instant.parse("2026-10-24T10:00:00Z");
@@ -46,6 +41,38 @@ class JdbcRefreshTokenStoreIT {
     Flyway.configure().dataSource(database).locations("classpath:db/migration/master").load().migrate();
     store = new JdbcRefreshTokenStore(database);
     jdbc = JdbcClient.create(database);
+  }
+
+  private static RefreshTokenRecord tenantToken(final String hash, final UUID familyId, final Instant expiresAt) {
+    return RefreshTokenRecord.issued(
+        UUID.randomUUID(), familyId, hash, new RefreshPrincipal.OfTenantUser("user-1", "tenant-1"),
+        NOW, expiresAt, new ClientContext("203.0.113.7", "JUnit"));
+  }
+
+  private static RefreshTokenRecord tokenFor(final RefreshPrincipal principal) {
+    return RefreshTokenRecord.issued(UUID.randomUUID(), UUID.randomUUID(), randomHash(), principal,
+        NOW, NOW.plus(Duration.ofDays(30)), new ClientContext("203.0.113.7", "JUnit"));
+  }
+
+  private static String randomHash() {
+    return (UUID.randomUUID() + "" + UUID.randomUUID()).replace("-", "");
+  }
+
+  private static void insertRaw(final String hash, final String principalType, final String tenantId) {
+    jdbc.sql("""
+            INSERT INTO refresh_tokens
+              (id, family_id, token_hash, principal_type, principal_id, tenant_id, issued_at, expires_at, ip, user_agent)
+            VALUES
+              (:id, :familyId, :hash, :type, 'user-1', :tenantId, :issuedAt, :expiresAt, '', '')
+            """)
+        .param("id", UUID.randomUUID())
+        .param("familyId", UUID.randomUUID())
+        .param("hash", hash)
+        .param("type", principalType)
+        .param("tenantId", tenantId, Types.VARCHAR)
+        .param("issuedAt", OffsetDateTime.ofInstant(NOW, ZoneOffset.UTC))
+        .param("expiresAt", OffsetDateTime.ofInstant(NOW.plusSeconds(60), ZoneOffset.UTC))
+        .update();
   }
 
   @Test
@@ -170,6 +197,58 @@ class JdbcRefreshTokenStoreIT {
   }
 
   @Test
+  void revokeAllOfRevokesEveryLiveTokenOfThatPrincipalOnly() {
+    final String tenantId = "tenant-" + UUID.randomUUID();
+    final RefreshPrincipal target = new RefreshPrincipal.OfTenantUser("user-" + UUID.randomUUID(), tenantId);
+    final RefreshPrincipal bystander = new RefreshPrincipal.OfTenantUser("user-" + UUID.randomUUID(), tenantId);
+    final RefreshTokenRecord first = tokenFor(target);
+    final RefreshTokenRecord second = tokenFor(target);
+    final RefreshTokenRecord other = tokenFor(bystander);
+    store.insert(first);
+    store.insert(second);
+    store.insert(other);
+
+    assertEquals(2, store.revokeAllOf(TENANT_USER, target.id(), NOW));
+
+    assertEquals(0, store.revokeAllOf(TENANT_USER, target.id(), NOW), "already revoked tokens are not counted again");
+    assertTrue(store.findByHash(first.tokenHash()).orElseThrow().isRevoked());
+    assertTrue(store.findByHash(second.tokenHash()).orElseThrow().isRevoked());
+    assertFalse(store.findByHash(other.tokenHash()).orElseThrow().isRevoked());
+  }
+
+  @Test
+  void revokeAllOfTenantRevokesEveryLiveTokenOfThatTenantOnly() {
+    final String tenantA = "tenant-" + UUID.randomUUID();
+    final String tenantB = "tenant-" + UUID.randomUUID();
+    final RefreshTokenRecord a1 = tokenFor(new RefreshPrincipal.OfTenantUser("user-" + UUID.randomUUID(), tenantA));
+    final RefreshTokenRecord a2 = tokenFor(new RefreshPrincipal.OfTenantUser("user-" + UUID.randomUUID(), tenantA));
+    final RefreshTokenRecord b = tokenFor(new RefreshPrincipal.OfTenantUser("user-" + UUID.randomUUID(), tenantB));
+    final RefreshTokenRecord platform = tokenFor(new RefreshPrincipal.OfPlatformUser("root-" + UUID.randomUUID()));
+    store.insert(a1);
+    store.insert(a2);
+    store.insert(b);
+    store.insert(platform);
+
+    assertEquals(2, store.revokeAllOfTenant(tenantA, NOW));
+
+    assertTrue(store.findByHash(a1.tokenHash()).orElseThrow().isRevoked());
+    assertTrue(store.findByHash(a2.tokenHash()).orElseThrow().isRevoked());
+    assertFalse(store.findByHash(b.tokenHash()).orElseThrow().isRevoked());
+    assertFalse(store.findByHash(platform.tokenHash()).orElseThrow().isRevoked());
+  }
+
+  @Test
+  void revocationIndexesExist() {
+    final List<String> indexes = jdbc
+        .sql("SELECT indexname FROM pg_indexes WHERE tablename = 'refresh_tokens'")
+        .query(String.class)
+        .list();
+
+    assertTrue(indexes.containsAll(List.of("idx_refresh_tokens_principal", "idx_refresh_tokens_tenant")),
+        "indexes were: " + indexes);
+  }
+
+  @Test
   void duplicateHashIsRejected() {
     final String hash = randomHash();
     store.insert(tenantToken(hash, UUID.randomUUID(), NOW.plus(Duration.ofDays(30))));
@@ -191,32 +270,5 @@ class JdbcRefreshTokenStoreIT {
   @Test
   void schemaRejectsAMalformedHash() {
     assertThrows(DataIntegrityViolationException.class, () -> insertRaw("not-a-sha256", "TENANT_USER", "tenant-1"));
-  }
-
-  private static RefreshTokenRecord tenantToken(final String hash, final UUID familyId, final Instant expiresAt) {
-    return RefreshTokenRecord.issued(
-        UUID.randomUUID(), familyId, hash, new RefreshPrincipal.OfTenantUser("user-1", "tenant-1"),
-        NOW, expiresAt, new ClientContext("203.0.113.7", "JUnit"));
-  }
-
-  private static String randomHash() {
-    return (UUID.randomUUID() + "" + UUID.randomUUID()).replace("-", "");
-  }
-
-  private static void insertRaw(final String hash, final String principalType, final String tenantId) {
-    jdbc.sql("""
-            INSERT INTO refresh_tokens
-              (id, family_id, token_hash, principal_type, principal_id, tenant_id, issued_at, expires_at, ip, user_agent)
-            VALUES
-              (:id, :familyId, :hash, :type, 'user-1', :tenantId, :issuedAt, :expiresAt, '', '')
-            """)
-        .param("id", UUID.randomUUID())
-        .param("familyId", UUID.randomUUID())
-        .param("hash", hash)
-        .param("type", principalType)
-        .param("tenantId", tenantId, Types.VARCHAR)
-        .param("issuedAt", OffsetDateTime.ofInstant(NOW, ZoneOffset.UTC))
-        .param("expiresAt", OffsetDateTime.ofInstant(NOW.plusSeconds(60), ZoneOffset.UTC))
-        .update();
   }
 }

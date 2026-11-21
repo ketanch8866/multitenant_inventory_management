@@ -21,8 +21,10 @@ class SecurityEndpointsTest {
     assertEquals(Set.of(
         "/api/v1/auth/login",
         "/api/v1/auth/refresh-token",
+        "/api/v1/auth/logout",
         "/api/v1/platform/auth/login",
-        "/api/v1/platform/auth/refresh"), authPaths);
+        "/api/v1/platform/auth/refresh",
+        "/api/v1/platform/auth/logout"), authPaths);
   }
 
   @Test
@@ -32,5 +34,14 @@ class SecurityEndpointsTest {
         .toList();
 
     assertTrue(wildcardApiPaths.isEmpty(), "wildcard public API paths: " + wildcardApiPaths);
+  }
+
+  @Test
+  void endingAllSessionsRequiresALogin() {
+    final List<String> publicSessionPaths = Arrays.stream(SecurityEndpoints.PUBLIC_URLS)
+        .filter(url -> url.contains("sessions"))
+        .toList();
+
+    assertTrue(publicSessionPaths.isEmpty(), "public session paths: " + publicSessionPaths);
   }
 }

@@ -24,4 +24,19 @@ public interface RefreshTokenUseCase {
    * Ends a session: every token of the family stops working.
    */
   void revokeFamily(UUID familyId);
+
+  /**
+   * Logs out: ends the session the token belongs to. Silent for tokens it does not recognise, so it reveals nothing.
+   */
+  void logout(String rawToken, TokenClaims.PrincipalType expectedType);
+
+  /**
+   * Ends every session of one user: password change, deletion, "log out everywhere".
+   */
+  void revokeSessionsOf(TokenClaims.PrincipalType principalType, String principalId);
+
+  /**
+   * Ends every session of every user of a tenant: suspension, deactivation, deletion.
+   */
+  void revokeSessionsOfTenant(String tenantId);
 }

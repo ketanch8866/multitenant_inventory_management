@@ -65,6 +65,21 @@ public class JdbcRefreshTokenStore implements RefreshTokenStore {
          AND revoked_at IS NULL
       """;
 
+  private static final String REVOKE_PRINCIPAL = """
+      UPDATE refresh_tokens
+         SET revoked_at = :now
+       WHERE principal_type = :principalType
+         AND principal_id = :principalId
+         AND revoked_at IS NULL
+      """;
+
+  private static final String REVOKE_TENANT = """
+      UPDATE refresh_tokens
+         SET revoked_at = :now
+       WHERE tenant_id = :tenantId
+         AND revoked_at IS NULL
+      """;
+
   private static final RowMapper<RefreshTokenRecord> ROW_MAPPER = JdbcRefreshTokenStore::mapRow;
 
   private final JdbcClient jdbc;
@@ -150,6 +165,23 @@ public class JdbcRefreshTokenStore implements RefreshTokenStore {
   public int revokeFamily(final UUID familyId, final Instant now) {
     return this.jdbc.sql(REVOKE_FAMILY)
         .param("familyId", familyId)
+        .param("now", utc(now))
+        .update();
+  }
+
+  @Override
+  public int revokeAllOf(final TokenClaims.PrincipalType principalType, final String principalId, final Instant now) {
+    return this.jdbc.sql(REVOKE_PRINCIPAL)
+        .param("principalType", principalType.name())
+        .param("principalId", principalId)
+        .param("now", utc(now))
+        .update();
+  }
+
+  @Override
+  public int revokeAllOfTenant(final String tenantId, final Instant now) {
+    return this.jdbc.sql(REVOKE_TENANT)
+        .param("tenantId", tenantId)
         .param("now", utc(now))
         .update();
   }

@@ -19,30 +19,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  */
 class PublicAuthEndpointsTest {
 
-  @Test
-  void tenantAuthControllerMapsOnlyLoginAndRefresh() {
-    assertEquals(Set.of("/api/v1/auth/login", "/api/v1/auth/refresh-token"),
-        mappedPathsOf(AuthController.class));
-  }
-
-  @Test
-  void platformAuthControllerMapsOnlyLoginAndRefresh() {
-    assertEquals(Set.of("/api/v1/platform/auth/login", "/api/v1/platform/auth/refresh"),
-        mappedPathsOf(PlatformAuthController.class));
-  }
-
-  @Test
-  void everyAuthEndpointIsPublicAndNothingElseUnderAuthIs() {
-    final Set<String> controllerPaths = new HashSet<>(mappedPathsOf(AuthController.class));
-    controllerPaths.addAll(mappedPathsOf(PlatformAuthController.class));
-
-    final Set<String> publicAuthPaths = Arrays.stream(SecurityEndpoints.PUBLIC_URLS)
-        .filter(url -> url.contains("/auth/"))
-        .collect(Collectors.toSet());
-
-    assertEquals(controllerPaths, publicAuthPaths);
-  }
-
   private static Set<String> mappedPathsOf(final Class<?> controller) {
     final String prefix = controller.getAnnotation(RequestMapping.class).value()[0];
     return Arrays.stream(controller.getDeclaredMethods())
@@ -52,7 +28,9 @@ class PublicAuthEndpointsTest {
         .collect(Collectors.toSet());
   }
 
-  /** Reads {@code value} and {@code path} of any *Mapping annotation; an annotation without a path maps the root. */
+  /**
+   * Reads {@code value} and {@code path} of any *Mapping annotation; an annotation without a path maps the root.
+   */
   private static Stream<String> pathsOf(final Annotation annotation) {
     final Class<? extends Annotation> type = annotation.annotationType();
     if (!type.getSimpleName().endsWith("Mapping")) {
@@ -66,5 +44,29 @@ class PublicAuthEndpointsTest {
     } catch (final ReflectiveOperationException e) {
       throw new IllegalStateException("Cannot read the mapping of " + annotation, e);
     }
+  }
+
+  @Test
+  void tenantAuthControllerMapsOnlyLoginRefreshAndLogout() {
+    assertEquals(Set.of("/api/v1/auth/login", "/api/v1/auth/refresh-token", "/api/v1/auth/logout"),
+        mappedPathsOf(AuthController.class));
+  }
+
+  @Test
+  void platformAuthControllerMapsOnlyLoginRefreshAndLogout() {
+    assertEquals(Set.of("/api/v1/platform/auth/login", "/api/v1/platform/auth/refresh", "/api/v1/platform/auth/logout"),
+        mappedPathsOf(PlatformAuthController.class));
+  }
+
+  @Test
+  void everyAuthEndpointIsPublicAndNothingElseUnderAuthIs() {
+    final Set<String> controllerPaths = new HashSet<>(mappedPathsOf(AuthController.class));
+    controllerPaths.addAll(mappedPathsOf(PlatformAuthController.class));
+
+    final Set<String> publicAuthPaths = Arrays.stream(SecurityEndpoints.PUBLIC_URLS)
+        .filter(url -> url.contains("/auth/"))
+        .collect(Collectors.toSet());
+
+    assertEquals(controllerPaths, publicAuthPaths);
   }
 }

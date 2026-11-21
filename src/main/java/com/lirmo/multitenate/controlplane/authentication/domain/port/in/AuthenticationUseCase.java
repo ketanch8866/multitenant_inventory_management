@@ -9,4 +9,14 @@ public interface AuthenticationUseCase {
   LoginResponse login(LoginRequest request, ClientContext client);
 
   LoginResponse refresh(RefreshTokenRequest request, ClientContext client);
+
+  /**
+   * Ends the session the refresh token belongs to. Never fails because of the token.
+   */
+  void logout(RefreshTokenRequest request);
+
+  /**
+   * Ends every session of one tenant user.
+   */
+  void logoutEverywhere(String userId);
 }

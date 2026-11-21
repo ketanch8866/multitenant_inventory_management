@@ -85,6 +85,16 @@ public class AuthenticationService implements AuthenticationUseCase {
     };
   }
 
+  @Override
+  public void logout(final RefreshTokenRequest request) {
+    this.refreshTokens.logout(request.refreshToken(), TokenClaims.PrincipalType.TENANT_USER);
+  }
+
+  @Override
+  public void logoutEverywhere(final String userId) {
+    this.refreshTokens.revokeSessionsOf(TokenClaims.PrincipalType.TENANT_USER, userId);
+  }
+
   private UnauthorizedException refused(final RefreshTokenRotation.Rejected rejected) {
     log.warn("Refresh refused - reason: {}", rejected.reason());
     return new UnauthorizedException(INVALID_REFRESH_TOKEN_MESSAGE);

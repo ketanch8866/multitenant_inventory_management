@@ -68,6 +68,35 @@ public class RefreshTokenService implements RefreshTokenUseCase {
     log.info("Refresh token family {} revoked ({} tokens)", familyId, revoked);
   }
 
+  /**
+   * Silent for anything it does not recognise, so it cannot be used to find out which tokens exist. A token that was
+   * already exchanged still ends its session: holding one proves the caller belongs to it.
+   */
+  @Override
+  @Transactional(transactionManager = "masterTransactionManager")
+  public void logout(final String rawToken, final TokenClaims.PrincipalType expectedType) {
+    if (!this.codec.isWellFormed(rawToken)) {
+      return;
+    }
+    this.store.findByHash(this.codec.hash(rawToken))
+        .filter(token -> token.principal().type() == expectedType)
+        .ifPresent(token -> revokeFamily(token.familyId()));
+  }
+
+  @Override
+  @Transactional(transactionManager = "masterTransactionManager")
+  public void revokeSessionsOf(final TokenClaims.PrincipalType principalType, final String principalId) {
+    final int revoked = this.store.revokeAllOf(principalType, principalId, this.clock.instant());
+    log.info("Revoked {} refresh tokens of a {}", revoked, principalType);
+  }
+
+  @Override
+  @Transactional(transactionManager = "masterTransactionManager")
+  public void revokeSessionsOfTenant(final String tenantId) {
+    final int revoked = this.store.revokeAllOfTenant(tenantId, this.clock.instant());
+    log.info("Revoked {} refresh tokens of tenant {}", revoked, tenantId);
+  }
+
   private RefreshTokenRotation successorOf(final RefreshTokenRecord consumed, final Instant now,
                                            final ClientContext client) {
     final String newRawToken = this.codec.newToken();

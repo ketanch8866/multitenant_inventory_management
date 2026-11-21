@@ -4,24 +4,15 @@ import com.lirmo.multitenate.configuration.tenantConfig.TenantContext;
 import com.lirmo.multitenate.controlplane.authentication.domain.models.RefreshPrincipal;
 import com.lirmo.multitenate.controlplane.authentication.domain.models.RefreshTokenRecord;
 import com.lirmo.multitenate.controlplane.authentication.domain.models.TokenClaims;
-import com.lirmo.multitenate.controlplane.authentication.web.dto.LoginRequest;
-import com.lirmo.multitenate.controlplane.authentication.web.dto.LoginResponse;
-import com.lirmo.multitenate.controlplane.authentication.web.dto.PlatformLoginRequest;
-import com.lirmo.multitenate.controlplane.authentication.web.dto.PlatformLoginResponse;
-import com.lirmo.multitenate.controlplane.authentication.web.dto.RefreshTokenRequest;
+import com.lirmo.multitenate.controlplane.authentication.web.dto.*;
 import com.lirmo.multitenate.shared.exception.UnauthorizedException;
 import com.lirmo.multitenate.testsupport.AuthWorld;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import static com.lirmo.multitenate.testsupport.AuthWorld.CLIENT;
-import static com.lirmo.multitenate.testsupport.AuthWorld.COMPANY_CODE;
-import static com.lirmo.multitenate.testsupport.AuthWorld.PASSWORD;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static com.lirmo.multitenate.testsupport.AuthWorld.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 class PlatformAuthenticationServiceTest {
 
@@ -116,6 +107,29 @@ class PlatformAuthenticationServiceTest {
 
     assertTrue(this.world.store.all().stream().allMatch(RefreshTokenRecord::isRevoked),
         "the successor issued during the refused refresh must not survive");
+  }
+
+  @Test
+  void logoutEndsTheSession() {
+    final PlatformLoginResponse login = login();
+
+    this.service.logout(new RefreshTokenRequest(login.refreshToken()));
+
+    assertThrows(UnauthorizedException.class,
+        () -> this.service.refresh(new RefreshTokenRequest(login.refreshToken()), CLIENT));
+  }
+
+  @Test
+  void logoutEverywhereEndsEveryLoginOfThatPlatformUser() {
+    final PlatformLoginResponse firstLogin = login();
+    final PlatformLoginResponse secondLogin = login();
+
+    this.service.logoutEverywhere("root-1");
+
+    assertThrows(UnauthorizedException.class,
+        () -> this.service.refresh(new RefreshTokenRequest(firstLogin.refreshToken()), CLIENT));
+    assertThrows(UnauthorizedException.class,
+        () -> this.service.refresh(new RefreshTokenRequest(secondLogin.refreshToken()), CLIENT));
   }
 
   private PlatformLoginResponse login() {

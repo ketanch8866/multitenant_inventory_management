@@ -4,11 +4,7 @@ import com.lirmo.multitenate.configuration.tenantConfig.TenantContext;
 import com.lirmo.multitenate.controlplane.authentication.domain.models.RefreshPrincipal;
 import com.lirmo.multitenate.controlplane.authentication.domain.models.RefreshTokenRecord;
 import com.lirmo.multitenate.controlplane.authentication.domain.models.TokenClaims;
-import com.lirmo.multitenate.controlplane.authentication.web.dto.LoginRequest;
-import com.lirmo.multitenate.controlplane.authentication.web.dto.LoginResponse;
-import com.lirmo.multitenate.controlplane.authentication.web.dto.PlatformLoginRequest;
-import com.lirmo.multitenate.controlplane.authentication.web.dto.PlatformLoginResponse;
-import com.lirmo.multitenate.controlplane.authentication.web.dto.RefreshTokenRequest;
+import com.lirmo.multitenate.controlplane.authentication.web.dto.*;
 import com.lirmo.multitenate.shared.exception.UnauthorizedException;
 import com.lirmo.multitenate.testsupport.AuthWorld;
 import org.junit.jupiter.api.AfterEach;
@@ -17,15 +13,8 @@ import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
 
-import static com.lirmo.multitenate.testsupport.AuthWorld.CLIENT;
-import static com.lirmo.multitenate.testsupport.AuthWorld.COMPANY_CODE;
-import static com.lirmo.multitenate.testsupport.AuthWorld.PASSWORD;
-import static com.lirmo.multitenate.testsupport.AuthWorld.TENANT_ID;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static com.lirmo.multitenate.testsupport.AuthWorld.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 class AuthenticationServiceTest {
 
@@ -160,6 +149,40 @@ class AuthenticationServiceTest {
 
     assertThrows(UnauthorizedException.class,
         () -> this.service.refresh(new RefreshTokenRequest(login.refreshToken()), CLIENT));
+  }
+
+  @Test
+  void logoutEndsTheSession() {
+    final LoginResponse login = login();
+
+    this.service.logout(new RefreshTokenRequest(login.refreshToken()));
+
+    assertThrows(UnauthorizedException.class,
+        () -> this.service.refresh(new RefreshTokenRequest(login.refreshToken()), CLIENT));
+  }
+
+  @Test
+  void logoutWithAnUnknownTokenIsSilent() {
+    this.service.logout(new RefreshTokenRequest(this.world.codec.newToken()));
+    this.service.logout(new RefreshTokenRequest("not-a-token"));
+
+    assertEquals(0, this.world.store.size());
+  }
+
+  @Test
+  void logoutEverywhereEndsEveryLoginOfThatUserAndNobodyElses() {
+    this.world.tenantUser("user-2", "bob", true);
+    final LoginResponse firstLogin = login();
+    final LoginResponse secondLogin = login();
+    final LoginResponse bobLogin = this.service.login(new LoginRequest(COMPANY_CODE, "bob", PASSWORD), CLIENT);
+
+    this.service.logoutEverywhere("user-1");
+
+    assertThrows(UnauthorizedException.class,
+        () -> this.service.refresh(new RefreshTokenRequest(firstLogin.refreshToken()), CLIENT));
+    assertThrows(UnauthorizedException.class,
+        () -> this.service.refresh(new RefreshTokenRequest(secondLogin.refreshToken()), CLIENT));
+    assertEquals("user-2", this.service.refresh(new RefreshTokenRequest(bobLogin.refreshToken()), CLIENT).user().id());
   }
 
   private LoginResponse login() {
