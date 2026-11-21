@@ -14,16 +14,15 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import java.util.List;
 import java.util.Set;
 
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
 class ChangePlatformUserPasswordServiceTest {
 
   private final PasswordEncoder encoder = new BCryptPasswordEncoder(4);
   private final InMemoryPlatformUsers users = new InMemoryPlatformUsers(root(this.encoder));
+  private final RecordingRefreshTokens refreshTokens = new RecordingRefreshTokens();
   private final ChangePlatformUserPasswordService service = new ChangePlatformUserPasswordService(
       this.users, this.encoder, new PlatformUserLookupHelper(this.users), this.refreshTokens);
-  private final RecordingRefreshTokens refreshTokens = new RecordingRefreshTokens();
 
   private static PlatformUser root(final PasswordEncoder encoder) {
     return PlatformUser.builder()

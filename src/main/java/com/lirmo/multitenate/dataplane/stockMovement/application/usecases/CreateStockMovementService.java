@@ -9,10 +9,10 @@ import com.lirmo.multitenate.dataplane.stockMovement.domain.port.in.command.Crea
 import com.lirmo.multitenate.dataplane.stockMovement.domain.port.in.usecases.CreateStockMovementUseCase;
 import com.lirmo.multitenate.dataplane.stockMovement.domain.port.out.StockMovementRepository;
 import com.lirmo.multitenate.shared.exception.ResourceNotFoundException;
+import com.lirmo.multitenate.shared.transaction.TenantTransactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 
@@ -26,7 +26,7 @@ public class CreateStockMovementService implements CreateStockMovementUseCase {
   private final ProductRepository productRepository;
 
   @Override
-  @Transactional
+  @TenantTransactional
   public StockMovement createStockMovement(final CreateStockMovementCommand command) {
 
     final var existing = this.stockMovementRepository.findByIdempotencyKey(command.idempotencyKey());

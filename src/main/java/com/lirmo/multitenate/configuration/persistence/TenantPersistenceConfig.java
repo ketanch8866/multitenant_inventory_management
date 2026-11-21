@@ -5,6 +5,7 @@ import com.lirmo.multitenate.controlplane.tenant.domain.port.out.ShardRepository
 import com.lirmo.multitenate.controlplane.tenant.domain.port.out.TenantRepository;
 import com.lirmo.multitenate.controlplane.tenant.infrastructure.datasource.TenantDataSourceRegistry;
 import com.lirmo.multitenate.controlplane.tenant.infrastructure.datasource.TenantRoutingDataSource;
+import com.lirmo.multitenate.shared.transaction.TransactionManagers;
 import lombok.RequiredArgsConstructor;
 import org.hibernate.cfg.AvailableSettings;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -22,7 +23,7 @@ import java.util.Map;
 
 @Configuration
 @RequiredArgsConstructor
-@EnableJpaRepositories(basePackages = PersistenceConstants.DATA_PLANE_PACKAGE, entityManagerFactoryRef = "tenantEntityManagerFactory", transactionManagerRef = "tenantTransactionManager")
+@EnableJpaRepositories(basePackages = PersistenceConstants.DATA_PLANE_PACKAGE, entityManagerFactoryRef = "tenantEntityManagerFactory", transactionManagerRef = TransactionManagers.TENANT)
 @EntityScan(basePackages = PersistenceConstants.DATA_PLANE_PACKAGE)
 public class TenantPersistenceConfig {
 
@@ -59,7 +60,7 @@ public class TenantPersistenceConfig {
         overrides);
   }
 
-  @Bean("tenantTransactionManager")
+  @Bean(TransactionManagers.TENANT)
   public PlatformTransactionManager tenantTransactionManager(
       final LocalContainerEntityManagerFactoryBean tenantEntityManagerFactory) {
 

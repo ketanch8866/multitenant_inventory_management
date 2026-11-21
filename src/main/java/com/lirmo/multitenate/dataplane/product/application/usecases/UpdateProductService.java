@@ -7,10 +7,10 @@ import com.lirmo.multitenate.dataplane.product.domain.model.Product;
 import com.lirmo.multitenate.dataplane.product.domain.port.in.command.UpdateProductCommand;
 import com.lirmo.multitenate.dataplane.product.domain.port.in.usecases.UpdateProductUseCase;
 import com.lirmo.multitenate.dataplane.product.domain.port.out.ProductRepository;
+import com.lirmo.multitenate.shared.transaction.TenantTransactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.Objects;
@@ -18,7 +18,7 @@ import java.util.Objects;
 @Service
 @RequiredArgsConstructor
 @Slf4j
-@Transactional
+@TenantTransactional
 public class UpdateProductService implements UpdateProductUseCase {
 
   private final ProductLookupHelper productLookupHelper;

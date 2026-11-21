@@ -1,5 +1,6 @@
 package com.lirmo.multitenate.configuration.persistence;
 
+import com.lirmo.multitenate.shared.transaction.TransactionManagers;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.jdbc.autoconfigure.DataSourceProperties;
 import org.springframework.boot.jpa.EntityManagerFactoryBuilder;
@@ -24,42 +25,42 @@ import java.util.Map;
 
 @Configuration
 @RequiredArgsConstructor
-@EnableJpaRepositories(basePackages = PersistenceConstants.CONTROL_PLANE_PACKAGE, entityManagerFactoryRef = "masterEntityManagerFactory", transactionManagerRef = "masterTransactionManager")
+@EnableJpaRepositories(basePackages = PersistenceConstants.CONTROL_PLANE_PACKAGE, entityManagerFactoryRef = "masterEntityManagerFactory", transactionManagerRef = TransactionManagers.MASTER)
 @EntityScan(basePackages = PersistenceConstants.CONTROL_PLANE_PACKAGE)
 public class MasterPersistenceConfig {
 
-    private final PersistenceUnitBuilder persistenceUnitBuilder;
+  private final PersistenceUnitBuilder persistenceUnitBuilder;
 
-    @Bean
-    @Primary
-    public DataSource masterDataSource(
-            final DataSourceProperties properties) {
+  @Bean
+  @Primary
+  public DataSource masterDataSource(
+      final DataSourceProperties properties) {
 
-        return properties
-                .initializeDataSourceBuilder()
-                .build();
-    }
+    return properties
+        .initializeDataSourceBuilder()
+        .build();
+  }
 
-    @Bean("masterEntityManagerFactory")
-    @Primary
-    public LocalContainerEntityManagerFactoryBean masterEntityManagerFactory(
-            final EntityManagerFactoryBuilder builder,
-            final DataSource masterDataSource) {
+  @Bean("masterEntityManagerFactory")
+  @Primary
+  public LocalContainerEntityManagerFactoryBean masterEntityManagerFactory(
+      final EntityManagerFactoryBuilder builder,
+      final DataSource masterDataSource) {
 
-        return persistenceUnitBuilder.buildEntityManagerFactory(
-                builder,
-                masterDataSource,
-                PersistenceConstants.MASTER_PERSISTENCE_UNIT,
-                PersistenceConstants.CONTROL_PLANE_PACKAGE,
-                Map.of());
-    }
+    return persistenceUnitBuilder.buildEntityManagerFactory(
+        builder,
+        masterDataSource,
+        PersistenceConstants.MASTER_PERSISTENCE_UNIT,
+        PersistenceConstants.CONTROL_PLANE_PACKAGE,
+        Map.of());
+  }
 
-    @Bean("masterTransactionManager")
-    @Primary
-    public PlatformTransactionManager masterTransactionManager(
-            final LocalContainerEntityManagerFactoryBean masterEntityManagerFactory) {
+  @Bean(TransactionManagers.MASTER)
+  @Primary
+  public PlatformTransactionManager masterTransactionManager(
+      final LocalContainerEntityManagerFactoryBean masterEntityManagerFactory) {
 
-        return persistenceUnitBuilder.buildTransactionManager(
-                masterEntityManagerFactory);
-    }
+    return persistenceUnitBuilder.buildTransactionManager(
+        masterEntityManagerFactory);
+  }
 }

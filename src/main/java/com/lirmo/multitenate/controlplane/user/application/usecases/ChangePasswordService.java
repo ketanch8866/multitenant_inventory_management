@@ -9,19 +9,18 @@ import com.lirmo.multitenate.controlplane.user.domain.port.in.ChangePasswordUseC
 import com.lirmo.multitenate.controlplane.user.domain.port.in.command.ChangePasswordCommand;
 import com.lirmo.multitenate.controlplane.user.domain.port.out.UserRepository;
 import com.lirmo.multitenate.shared.exception.UnauthorizedException;
-
+import com.lirmo.multitenate.shared.transaction.ControlPlaneTransactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 
 @Service
 @RequiredArgsConstructor
 @Slf4j
-@Transactional
+@ControlPlaneTransactional
 public class ChangePasswordService implements ChangePasswordUseCase {
 
   private static final int MIN_PASSWORD_LENGTH = 8;

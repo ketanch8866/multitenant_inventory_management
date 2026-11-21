@@ -10,6 +10,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authorization.AuthorizationDeniedException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
+import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -78,6 +79,27 @@ public class GlobalExceptionHandler {
   @ExceptionHandler(DomainException.class)
   public ResponseEntity<ApiError> handleDomain(final DomainException ex, final HttpServletRequest request) {
     return build(HttpStatus.CONFLICT, ex.getMessage(), request);
+  }
+
+  /* ---------- A tenant transaction could not be opened ---------- */
+
+  /**
+   * The tenant router first runs when a data-plane transaction begins, so a missing or inactive tenant now arrives here
+   * wrapped by Spring. A known business error in the cause chain keeps its own status; anything else means the database
+   * could not be reached and stays a 500.
+   */
+  @ExceptionHandler(CannotCreateTransactionException.class)
+  public ResponseEntity<ApiError> handleCannotCreateTransaction(final CannotCreateTransactionException ex,
+                                                                final HttpServletRequest request) {
+    for (Throwable cause = ex.getCause(); cause != null; cause = cause.getCause()) {
+      if (cause instanceof ResourceNotFoundException notFound) {
+        return handleNotFound(notFound, request);
+      }
+      if (cause instanceof DomainException domain) {
+        return handleDomain(domain, request);
+      }
+    }
+    return handleUnexpected(ex, request);
   }
 
   /* ---------- Unexpected (500) ---------- */

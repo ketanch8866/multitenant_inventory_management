@@ -6,16 +6,15 @@ import com.lirmo.multitenate.controlplane.tenant.domain.model.Tenant;
 import com.lirmo.multitenate.controlplane.tenant.domain.port.in.usecases.DeleteTenantUseCase;
 import com.lirmo.multitenate.controlplane.tenant.domain.port.out.TenantRepository;
 import com.lirmo.multitenate.controlplane.tenant.infrastructure.datasource.TenantDataSourceRegistry;
-
+import com.lirmo.multitenate.shared.transaction.ControlPlaneTransactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
 @Slf4j
-@Transactional
+@ControlPlaneTransactional
 
 public class DeleteTenantService implements DeleteTenantUseCase {
   private final TenantLookupHelper lookupHelper;

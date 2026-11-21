@@ -4,15 +4,15 @@ import com.lirmo.multitenate.dataplane.category.application.usecases.support.Cat
 import com.lirmo.multitenate.dataplane.category.domain.model.Category;
 import com.lirmo.multitenate.dataplane.category.domain.port.in.usecases.DeleteCategoryUseCase;
 import com.lirmo.multitenate.dataplane.category.domain.port.out.CategoryRepository;
+import com.lirmo.multitenate.shared.transaction.TenantTransactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
 @Slf4j
-@Transactional
+@TenantTransactional
 public class DeleteCategoryService implements DeleteCategoryUseCase {
 
   private final CategoryLookupHelper lookupHelper;

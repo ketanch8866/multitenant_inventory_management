@@ -6,17 +6,17 @@ import com.lirmo.multitenate.dataplane.product.domain.model.Product;
 import com.lirmo.multitenate.dataplane.product.domain.port.in.command.CreateProductCommand;
 import com.lirmo.multitenate.dataplane.product.domain.port.in.usecases.CreateProductUseCase;
 import com.lirmo.multitenate.dataplane.product.domain.port.out.ProductRepository;
+import com.lirmo.multitenate.shared.transaction.TenantTransactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 
 @Service
 @RequiredArgsConstructor
 @Slf4j
-@Transactional
+@TenantTransactional
 public class CreateProductService implements CreateProductUseCase {
 
   private final ProductRepository productRepository;

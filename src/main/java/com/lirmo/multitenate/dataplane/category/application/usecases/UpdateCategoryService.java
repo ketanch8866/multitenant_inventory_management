@@ -6,10 +6,10 @@ import com.lirmo.multitenate.dataplane.category.domain.model.Category;
 import com.lirmo.multitenate.dataplane.category.domain.port.in.command.UpdateCategoryCommand;
 import com.lirmo.multitenate.dataplane.category.domain.port.in.usecases.UpdateCategoryUseCase;
 import com.lirmo.multitenate.dataplane.category.domain.port.out.CategoryRepository;
+import com.lirmo.multitenate.shared.transaction.TenantTransactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.Objects;
@@ -17,7 +17,7 @@ import java.util.Objects;
 @Service
 @RequiredArgsConstructor
 @Slf4j
-@Transactional
+@TenantTransactional
 public class UpdateCategoryService implements UpdateCategoryUseCase {
 
   private final CategoryLookupHelper lookupHelper;

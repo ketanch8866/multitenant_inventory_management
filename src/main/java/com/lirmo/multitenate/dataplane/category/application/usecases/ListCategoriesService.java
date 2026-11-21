@@ -4,13 +4,13 @@ import com.lirmo.multitenate.dataplane.category.domain.model.Category;
 import com.lirmo.multitenate.dataplane.category.domain.port.in.usecases.ListCategoriesUseCase;
 import com.lirmo.multitenate.dataplane.category.domain.port.out.CategoryRepository;
 import com.lirmo.multitenate.shared.models.PageResult;
+import com.lirmo.multitenate.shared.transaction.TenantTransactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
+@TenantTransactional(readOnly = true)
 public class ListCategoriesService implements ListCategoriesUseCase {
 
   private final CategoryRepository categoryRepository;

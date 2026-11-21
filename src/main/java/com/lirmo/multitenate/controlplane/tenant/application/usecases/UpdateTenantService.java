@@ -6,15 +6,15 @@ import com.lirmo.multitenate.controlplane.tenant.domain.model.Tenant;
 import com.lirmo.multitenate.controlplane.tenant.domain.port.in.command.UpdateTenantCommand;
 import com.lirmo.multitenate.controlplane.tenant.domain.port.in.usecases.UpdateTenantUseCase;
 import com.lirmo.multitenate.controlplane.tenant.domain.port.out.TenantRepository;
+import com.lirmo.multitenate.shared.transaction.ControlPlaneTransactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 
 @Service
 @RequiredArgsConstructor
-@Transactional
+@ControlPlaneTransactional
 
 public class UpdateTenantService implements UpdateTenantUseCase {
 

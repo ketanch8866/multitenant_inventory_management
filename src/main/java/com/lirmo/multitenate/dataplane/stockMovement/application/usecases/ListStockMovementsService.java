@@ -5,13 +5,13 @@ import com.lirmo.multitenate.dataplane.stockMovement.domain.model.StockMovement;
 import com.lirmo.multitenate.dataplane.stockMovement.domain.port.in.usecases.ListStockMovementsUseCase;
 import com.lirmo.multitenate.dataplane.stockMovement.domain.port.out.StockMovementRepository;
 import com.lirmo.multitenate.shared.models.PageResult;
+import com.lirmo.multitenate.shared.transaction.TenantTransactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
+@TenantTransactional(readOnly = true)
 public class ListStockMovementsService implements ListStockMovementsUseCase {
 
   private final StockMovementRepository stockMovementRepository;

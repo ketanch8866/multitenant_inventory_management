@@ -7,10 +7,10 @@ import com.lirmo.multitenate.controlplane.authentication.domain.models.RefreshTo
 import com.lirmo.multitenate.controlplane.authentication.domain.port.in.RefreshTokenUseCase;
 import com.lirmo.multitenate.controlplane.authentication.domain.port.out.RefreshTokenStore;
 import com.lirmo.multitenate.shared.id.IdGenerator;
+import com.lirmo.multitenate.shared.transaction.ControlPlaneTransactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -33,7 +33,7 @@ public class RefreshTokenService implements RefreshTokenUseCase {
   }
 
   @Override
-  @Transactional(transactionManager = "masterTransactionManager")
+  @ControlPlaneTransactional
   public String issue(final RefreshPrincipal principal, final ClientContext client) {
     final Instant now = this.clock.instant();
     final String rawToken = this.codec.newToken();
@@ -48,7 +48,7 @@ public class RefreshTokenService implements RefreshTokenUseCase {
    * than thrown on purpose: reuse detection revokes the family, and an exception here would roll that revocation back.
    */
   @Override
-  @Transactional(transactionManager = "masterTransactionManager")
+  @ControlPlaneTransactional
   public RefreshTokenRotation rotate(final String rawToken, final TokenClaims.PrincipalType expectedType,
                                      final ClientContext client) {
     if (!this.codec.isWellFormed(rawToken)) {
@@ -62,7 +62,7 @@ public class RefreshTokenService implements RefreshTokenUseCase {
   }
 
   @Override
-  @Transactional(transactionManager = "masterTransactionManager")
+  @ControlPlaneTransactional
   public void revokeFamily(final UUID familyId) {
     final int revoked = this.store.revokeFamily(familyId, this.clock.instant());
     log.info("Refresh token family {} revoked ({} tokens)", familyId, revoked);
@@ -73,7 +73,7 @@ public class RefreshTokenService implements RefreshTokenUseCase {
    * already exchanged still ends its session: holding one proves the caller belongs to it.
    */
   @Override
-  @Transactional(transactionManager = "masterTransactionManager")
+  @ControlPlaneTransactional
   public void logout(final String rawToken, final TokenClaims.PrincipalType expectedType) {
     if (!this.codec.isWellFormed(rawToken)) {
       return;
@@ -84,14 +84,14 @@ public class RefreshTokenService implements RefreshTokenUseCase {
   }
 
   @Override
-  @Transactional(transactionManager = "masterTransactionManager")
+  @ControlPlaneTransactional
   public void revokeSessionsOf(final TokenClaims.PrincipalType principalType, final String principalId) {
     final int revoked = this.store.revokeAllOf(principalType, principalId, this.clock.instant());
     log.info("Revoked {} refresh tokens of a {}", revoked, principalType);
   }
 
   @Override
-  @Transactional(transactionManager = "masterTransactionManager")
+  @ControlPlaneTransactional
   public void revokeSessionsOfTenant(final String tenantId) {
     final int revoked = this.store.revokeAllOfTenant(tenantId, this.clock.instant());
     log.info("Revoked {} refresh tokens of tenant {}", revoked, tenantId);

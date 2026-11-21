@@ -9,10 +9,10 @@ import com.lirmo.multitenate.dataplane.stockMovement.domain.port.in.command.Reve
 import com.lirmo.multitenate.dataplane.stockMovement.domain.port.in.usecases.ReverseStockMovementUseCase;
 import com.lirmo.multitenate.dataplane.stockMovement.domain.port.out.StockMovementRepository;
 import com.lirmo.multitenate.shared.exception.ResourceNotFoundException;
+import com.lirmo.multitenate.shared.transaction.TenantTransactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
@@ -23,7 +23,7 @@ public class ReverseStockMovementService implements ReverseStockMovementUseCase 
   private final ProductRepository productRepository;
 
   @Override
-  @Transactional
+  @TenantTransactional
   public StockMovement reverseStockMovement(final ReverseStockMovementCommand command) {
 
     final var existing = this.stockMovementRepository.findByIdempotencyKey(command.idempotencyKey());

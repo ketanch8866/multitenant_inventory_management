@@ -9,15 +9,15 @@ import com.lirmo.multitenate.controlplane.tenant.domain.port.out.ShardRepository
 import com.lirmo.multitenate.controlplane.tenant.domain.port.out.TenantAdminBootstrapPort;
 import com.lirmo.multitenate.controlplane.tenant.domain.port.out.TenantProvisioningPort;
 import com.lirmo.multitenate.controlplane.tenant.domain.port.out.TenantRepository;
+import com.lirmo.multitenate.shared.transaction.ControlPlaneTransactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 
 @Component
 @RequiredArgsConstructor
 @Slf4j
-@Transactional
+@ControlPlaneTransactional
 public class TenantProvisioningOrchestrator {
 
   private final TenantRepository tenantRepository;
