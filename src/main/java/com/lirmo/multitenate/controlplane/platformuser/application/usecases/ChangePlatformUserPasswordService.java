@@ -1,6 +1,8 @@
 package com.lirmo.multitenate.controlplane.platformuser.application.usecases;
 
 
+import com.lirmo.multitenate.controlplane.authentication.domain.models.TokenClaims;
+import com.lirmo.multitenate.controlplane.authentication.domain.port.in.RefreshTokenUseCase;
 import com.lirmo.multitenate.controlplane.platformuser.application.usecases.support.PlatformUserLookupHelper;
 import com.lirmo.multitenate.controlplane.platformuser.domain.model.PlatformUser;
 import com.lirmo.multitenate.controlplane.platformuser.domain.port.in.ChangePlatformUserPasswordUseCase;
@@ -27,11 +29,12 @@ public class ChangePlatformUserPasswordService implements ChangePlatformUserPass
   private final PlatformUserRepository userRepository;
   private final PasswordEncoder passwordEncoder;
   private final PlatformUserLookupHelper lookupHelper;
+  private final RefreshTokenUseCase refreshTokens;
 
   @Override
   public void changePassword(final ChangePlatformUserPasswordCommand command) {
 
-    final PlatformUser existing = lookupHelper.requireActiveUser( command.userId());
+    final PlatformUser existing = lookupHelper.requireActiveUser(command.userId());
 
     if (command.selfService()) {
 
@@ -42,7 +45,7 @@ public class ChangePlatformUserPasswordService implements ChangePlatformUserPass
         log.warn(
             "Change-password rejected - current password mismatch. userId: {}",
             command.userId()
-            );
+        );
 
         throw new UnauthorizedException("Current password is incorrect");
       }
@@ -57,6 +60,7 @@ public class ChangePlatformUserPasswordService implements ChangePlatformUserPass
         .build();
 
     userRepository.save(updated);
+    refreshTokens.revokeSessionsOf(TokenClaims.PrincipalType.PLATFORM_USER, updated.getId());
 
     log.info(
         "Password changed - userId: {}",

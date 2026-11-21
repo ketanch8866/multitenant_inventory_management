@@ -185,6 +185,17 @@ class AuthenticationServiceTest {
     assertEquals("user-2", this.service.refresh(new RefreshTokenRequest(bobLogin.refreshToken()), CLIENT).user().id());
   }
 
+  @Test
+  void refreshEndsTheSessionWhenTheTenantIsNoLongerActive() {
+    final LoginResponse login = login();
+    this.world.deactivateTenant();
+
+    assertThrows(UnauthorizedException.class,
+        () -> this.service.refresh(new RefreshTokenRequest(login.refreshToken()), CLIENT));
+
+    assertTrue(this.world.store.all().stream().allMatch(RefreshTokenRecord::isRevoked));
+  }
+
   private LoginResponse login() {
     return this.service.login(new LoginRequest(COMPANY_CODE, "alice", PASSWORD), CLIENT);
   }

@@ -1,20 +1,19 @@
 package com.lirmo.multitenate.testsupport;
 
+import com.lirmo.multitenate.configuration.tenantConfig.TenantContext;
 import com.lirmo.multitenate.controlplane.authentication.application.service.AuthenticationService;
 import com.lirmo.multitenate.controlplane.authentication.application.service.CustomUserDetailsService;
 import com.lirmo.multitenate.controlplane.authentication.application.service.PlatformAuthenticationService;
 import com.lirmo.multitenate.controlplane.authentication.application.service.RefreshTokenService;
 import com.lirmo.multitenate.controlplane.authentication.application.service.support.RefreshTokenCodec;
-import com.lirmo.multitenate.configuration.tenantConfig.TenantContext;
 import com.lirmo.multitenate.controlplane.authentication.configuration.JwtProperties;
 import com.lirmo.multitenate.controlplane.authentication.domain.models.ClientContext;
 import com.lirmo.multitenate.controlplane.authentication.domain.port.out.AuthUserLookupPort;
+import com.lirmo.multitenate.controlplane.authentication.domain.port.out.TenantLookupPort;
 import com.lirmo.multitenate.controlplane.authentication.models.AuthenticatedUser;
 import com.lirmo.multitenate.controlplane.platformuser.domain.model.PlatformRole;
 import com.lirmo.multitenate.controlplane.platformuser.domain.model.PlatformUser;
-import com.lirmo.multitenate.controlplane.platformuser.domain.port.out.PlatformUserRepository;
 import com.lirmo.multitenate.controlplane.user.domain.model.UserRole;
-import com.lirmo.multitenate.shared.models.PageResult;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -24,7 +23,6 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -50,9 +48,21 @@ public final class AuthWorld {
 
   private final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder(4);
   private final Map<String, AuthenticatedUser> tenantUsers = new LinkedHashMap<>();
-  private final Map<String, PlatformUser> platformUsers = new LinkedHashMap<>();
+  private final InMemoryPlatformUsers platformUsers = new InMemoryPlatformUsers();
+  private boolean tenantActive = true;
 
-  /** Adds, or replaces, the tenant user with this id; every user's password is {@link #PASSWORD}. */
+  private static JwtProperties jwtProperties() {
+    return JwtProperties.builder()
+        .privateKeyPem("not-used")
+        .publicKeyPem("not-used")
+        .accessTokenExpiration(Duration.ofMinutes(15))
+        .refreshTokenExpiration(Duration.ofDays(30))
+        .build();
+  }
+
+  /**
+   * Adds, or replaces, the tenant user with this id; every user's password is {@link #PASSWORD}.
+   */
   public AuthenticatedUser tenantUser(final String id, final String username, final boolean enabled) {
     final AuthenticatedUser user = new AuthenticatedUser(
         id, TENANT_ID, username, this.passwordEncoder.encode(PASSWORD), Set.of(UserRole.ROLE_USER),
@@ -75,12 +85,19 @@ public final class AuthWorld {
         .firstName("Root")
         .lastName("Admin")
         .build();
-    this.platformUsers.put(id, user);
+    this.platformUsers.save(user);
     return user;
   }
 
   public void removePlatformUser(final String id) {
     this.platformUsers.remove(id);
+  }
+
+  /**
+   * From now on the tenant counts as suspended: no logins, and refresh tokens stop working.
+   */
+  public void deactivateTenant() {
+    this.tenantActive = false;
   }
 
   public AuthenticationService tenantService() {
@@ -108,59 +125,28 @@ public final class AuthWorld {
       }
       return new UsernamePasswordAuthenticationToken(user, null, user.getAuthorities());
     };
+    final TenantLookupPort tenantLookup = new TenantLookupPort() {
+      @Override
+      public Optional<String> resolveActiveTenantId(final String companyCode) {
+        return COMPANY_CODE.equals(companyCode) && AuthWorld.this.tenantActive
+            ? Optional.of(TENANT_ID) : Optional.empty();
+      }
+
+      @Override
+      public boolean isActive(final String tenantId) {
+        return TENANT_ID.equals(tenantId) && AuthWorld.this.tenantActive;
+      }
+    };
     return new AuthenticationService(
         manager,
         this.tokens,
         new CustomUserDetailsService(lookup),
-        companyCode -> COMPANY_CODE.equals(companyCode) ? Optional.of(TENANT_ID) : Optional.empty(),
+        tenantLookup,
         this.refreshTokens);
   }
 
   public PlatformAuthenticationService platformService() {
     return new PlatformAuthenticationService(
-        new PlatformUsers(this.platformUsers), this.passwordEncoder, this.tokens, this.refreshTokens);
-  }
-
-  private static JwtProperties jwtProperties() {
-    return JwtProperties.builder()
-        .privateKeyPem("not-used")
-        .publicKeyPem("not-used")
-        .accessTokenExpiration(Duration.ofMinutes(15))
-        .refreshTokenExpiration(Duration.ofDays(30))
-        .build();
-  }
-
-  /** Only lookups by username and id are expected; any other call is a bug in the code under test. */
-  private record PlatformUsers(Map<String, PlatformUser> byId) implements PlatformUserRepository {
-
-    @Override
-    public Optional<PlatformUser> findByUsernameAndDeletedFalse(final String username) {
-      return this.byId.values().stream().filter(user -> user.getUsername().equals(username)).findFirst();
-    }
-
-    @Override
-    public Optional<PlatformUser> findByIdAndDeletedFalse(final String id) {
-      return Optional.ofNullable(this.byId.get(id));
-    }
-
-    @Override
-    public PageResult<PlatformUser> findAll(final int page, final int size) {
-      return new PageResult<>(List.copyOf(this.byId.values()), page, size, this.byId.size(), 1);
-    }
-
-    @Override
-    public boolean existsByUsernameAndDeletedFalse(final String username) {
-      throw new UnsupportedOperationException();
-    }
-
-    @Override
-    public boolean existsByEmailAndDeletedFalse(final String email) {
-      throw new UnsupportedOperationException();
-    }
-
-    @Override
-    public PlatformUser save(final PlatformUser user) {
-      throw new UnsupportedOperationException();
-    }
+        this.platformUsers, this.passwordEncoder, this.tokens, this.refreshTokens);
   }
 }

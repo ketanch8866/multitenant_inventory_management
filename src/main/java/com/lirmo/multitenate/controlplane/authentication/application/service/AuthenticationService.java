@@ -104,6 +104,9 @@ public class AuthenticationService implements AuthenticationUseCase {
     if (!(rotated.principal() instanceof RefreshPrincipal.OfTenantUser tenantUser)) {
       throw sessionEnded(rotated.familyId(), "token does not belong to a tenant user");
     }
+    if (!this.tenantLookupPort.isActive(tenantUser.tenantId())) {
+      throw sessionEnded(rotated.familyId(), "tenant is not active");
+    }
     TenantContext.setCurrentTenant(tenantUser.tenantId());
     try {
       final AuthenticatedUser current = loadCurrentUser(tenantUser, rotated.familyId());

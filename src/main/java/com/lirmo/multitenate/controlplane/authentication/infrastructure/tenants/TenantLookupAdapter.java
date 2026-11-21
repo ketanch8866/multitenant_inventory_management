@@ -21,4 +21,12 @@ public class TenantLookupAdapter implements TenantLookupPort {
         .filter(tenant -> tenant.getStatus() == TenantStatus.ACTIVE)
         .map(Tenant::getId);
   }
+
+  @Override
+  public boolean isActive(final String tenantId) {
+    return this.tenantRepository.findById(tenantId)
+        .filter(tenant -> !Boolean.TRUE.equals(tenant.getDeleted()))
+        .map(tenant -> tenant.getStatus() == TenantStatus.ACTIVE)
+        .orElse(false);
+  }
 }

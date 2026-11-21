@@ -1,5 +1,7 @@
 package com.lirmo.multitenate.controlplane.user.application.usecases;
 
+import com.lirmo.multitenate.controlplane.authentication.domain.models.TokenClaims;
+import com.lirmo.multitenate.controlplane.authentication.domain.port.in.RefreshTokenUseCase;
 import com.lirmo.multitenate.controlplane.user.application.usecases.support.UserLookupHelper;
 import com.lirmo.multitenate.controlplane.user.domain.exception.UserDomainException;
 import com.lirmo.multitenate.controlplane.user.domain.model.User;
@@ -27,6 +29,7 @@ public class ChangePasswordService implements ChangePasswordUseCase {
   private final UserRepository userRepository;
   private final PasswordEncoder passwordEncoder;
   private final UserLookupHelper lookupHelper;
+  private final RefreshTokenUseCase refreshTokens;
 
   @Override
   public User changePassword(final ChangePasswordCommand command) {
@@ -63,6 +66,7 @@ public class ChangePasswordService implements ChangePasswordUseCase {
         .build();
 
     final User saved = this.userRepository.save(updated);
+    this.refreshTokens.revokeSessionsOf(TokenClaims.PrincipalType.TENANT_USER, saved.getId());
     log.info("Password changed - userId: {}, tenant: {}, selfService: {}",
         saved.getId(), saved.getTenantId(), command.selfService());
     return saved;
