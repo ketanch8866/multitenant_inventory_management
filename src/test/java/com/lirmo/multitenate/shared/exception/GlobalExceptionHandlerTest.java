@@ -1,6 +1,7 @@
 package com.lirmo.multitenate.shared.exception;
 
 import com.lirmo.multitenate.controlplane.tenant.domain.exception.TenantDomainException;
+import com.lirmo.multitenate.controlplane.tenant.domain.exception.TenantSchemaOutdatedException;
 import com.lirmo.multitenate.shared.response.ApiError;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.ResponseEntity;
@@ -8,6 +9,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.transaction.CannotCreateTransactionException;
 
 import java.sql.SQLException;
+import java.time.Duration;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -67,6 +69,34 @@ class GlobalExceptionHandlerTest {
     final ResponseEntity<ApiError> response = handle(new IllegalStateException("No tenant context set."));
 
     assertEquals(500, response.getStatusCode().value());
+  }
+
+  @Test
+  void aTenantWhoseSchemaIsBehindAnswers503WithRetryAfterEvenWhenTheTransactionCannotOpen() {
+    final TenantSchemaOutdatedException behind = new TenantSchemaOutdatedException(Duration.ofSeconds(30));
+
+    final ResponseEntity<ApiError> response = handle(behind);
+
+    assertEquals(503, response.getStatusCode().value());
+    assertEquals("30", response.getHeaders().getFirst("Retry-After"));
+    assertEquals(behind.getMessage(), response.getBody().message());
+  }
+
+  @Test
+  void anUnavailableServiceOnItsOwnAnswers503WithRetryAfter() {
+    final ResponseEntity<ApiError> response =
+        this.handler.handleServiceUnavailable(new TenantSchemaOutdatedException(Duration.ofSeconds(45)), this.request);
+
+    assertEquals(503, response.getStatusCode().value());
+    assertEquals("45", response.getHeaders().getFirst("Retry-After"));
+  }
+
+  @Test
+  void retryAfterIsNeverLessThanOneSecond() {
+    final ResponseEntity<ApiError> response =
+        this.handler.handleServiceUnavailable(new TenantSchemaOutdatedException(Duration.ZERO), this.request);
+
+    assertEquals("1", response.getHeaders().getFirst("Retry-After"));
   }
 
   private ResponseEntity<ApiError> handle(final Throwable cause) {

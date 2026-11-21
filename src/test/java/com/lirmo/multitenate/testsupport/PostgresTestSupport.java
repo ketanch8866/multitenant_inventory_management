@@ -27,24 +27,49 @@ public final class PostgresTestSupport {
   private PostgresTestSupport() {
   }
 
-  /** Creates a new empty database and returns a connection-per-call DataSource for it. */
+  /**
+   * Creates a new empty database and returns a connection-per-call DataSource for it.
+   */
   public static DataSource newDatabase(final String purpose) {
+    final String name = createDatabase(purpose);
+    return new DriverManagerDataSource(urlOf(name), POSTGRES.getUsername(), POSTGRES.getPassword());
+  }
+
+  /**
+   * Creates a new empty database and returns its name, for tests that connect with their own credentials.
+   */
+  public static String createDatabase(final String purpose) {
     if (!purpose.matches("[a-z]+")) {
       throw new IllegalArgumentException("purpose must be lowercase letters only: " + purpose);
     }
     final String name = "it_%s_%d".formatted(purpose, DATABASE_SEQUENCE.incrementAndGet());
     try (Connection connection = DriverManager.getConnection(
-        jdbcUrl("postgres"), POSTGRES.getUsername(), POSTGRES.getPassword());
+        urlOf("postgres"), POSTGRES.getUsername(), POSTGRES.getPassword());
          Statement statement = connection.createStatement()) {
       statement.execute("CREATE DATABASE " + name);
     } catch (final SQLException e) {
       throw new IllegalStateException("Could not create test database " + name, e);
     }
-    return new DriverManagerDataSource(jdbcUrl(name), POSTGRES.getUsername(), POSTGRES.getPassword());
+    return name;
   }
 
-  private static String jdbcUrl(final String database) {
-    return "jdbc:postgresql://%s:%d/%s".formatted(
-        POSTGRES.getHost(), POSTGRES.getMappedPort(POSTGRES_PORT), database);
+  public static String host() {
+    return POSTGRES.getHost();
+  }
+
+  public static int port() {
+    return POSTGRES.getMappedPort(POSTGRES_PORT);
+  }
+
+  public static String adminUsername() {
+    return POSTGRES.getUsername();
+  }
+
+  public static String adminPassword() {
+    return POSTGRES.getPassword();
+  }
+
+  public static String urlOf(final String database) {
+    return "jdbc:postgresql://%s:%d/%s".formatted(host(), port(), database);
   }
 }

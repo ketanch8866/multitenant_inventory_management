@@ -1,6 +1,7 @@
 package com.lirmo.multitenate.controlplane.tenant.infrastructure.datasource;
 
 import com.lirmo.multitenate.configuration.tenantConfig.TenantContext;
+import com.lirmo.multitenate.controlplane.tenant.application.usecases.support.TenantSchemaGate;
 import com.lirmo.multitenate.controlplane.tenant.domain.exception.TenantDomainException;
 import com.lirmo.multitenate.controlplane.tenant.domain.model.Shard;
 import com.lirmo.multitenate.controlplane.tenant.domain.model.Tenant;
@@ -8,6 +9,7 @@ import com.lirmo.multitenate.controlplane.tenant.domain.model.TenantStatus;
 import com.lirmo.multitenate.controlplane.tenant.domain.port.out.ShardRepository;
 import com.lirmo.multitenate.controlplane.tenant.domain.port.out.TenantRepository;
 import com.lirmo.multitenate.shared.exception.ResourceNotFoundException;
+import com.lirmo.multitenate.shared.exception.ServiceUnavailableException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataAccessResourceFailureException;
@@ -24,6 +26,7 @@ public class TenantRoutingDataSource extends AbstractRoutingDataSource {
   private final TenantDataSourceRegistry registry;
   private final TenantRepository tenantRepository;
   private final ShardRepository shardRepository;
+  private final TenantSchemaGate schemaGate;
 
   @Override
   public void afterPropertiesSet() {
@@ -43,7 +46,8 @@ public class TenantRoutingDataSource extends AbstractRoutingDataSource {
 
     try {
       return this.registry.resolve(tenantId, () -> loadConnectionInfo(tenantId));
-    } catch (final ResourceNotFoundException | TenantDomainException ex) {
+    } catch (final ResourceNotFoundException | TenantDomainException |
+                   ServiceUnavailableException ex) {
       throw ex;
     } catch (final Exception ex) {
       log.error("Failed to resolve data source for tenant [{}]", tenantId, ex);
@@ -61,6 +65,8 @@ public class TenantRoutingDataSource extends AbstractRoutingDataSource {
           tenantId, tenant.getStatus());
       throw TenantDomainException.invalidStateTransition(tenant.getStatus().name(), TenantStatus.ACTIVE.name());
     }
+
+    this.schemaGate.requireCurrent(tenantId);
 
     final Shard shard = this.shardRepository.findById(tenant.getShardId())
         .orElseThrow(() -> TenantDomainException.shardNotFound(tenant.getShardId()));

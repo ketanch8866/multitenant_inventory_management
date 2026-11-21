@@ -54,6 +54,13 @@ app:
   security:
     allowed-origins: ${ALLOWED_ORIGINS:http://localhost:3000,http://localhost:5173}
 
+  tenant:
+    schema:
+      # true: this instance brings every tenant database up to date at startup and then every minute.
+      auto-migrate: ${TENANT_SCHEMA_AUTO_MIGRATE:true}
+      # How many tenant databases are migrated at the same time by one instance.
+      parallelism: ${TENANT_SCHEMA_PARALLELISM:4}
+
 logging:
 
   pattern:

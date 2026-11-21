@@ -57,6 +57,7 @@ public class SecurityConfig {
         .authorizeHttpRequests(auth -> auth
             .requestMatchers(SecurityEndpoints.PUBLIC_URLS).permitAll()
             .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+            .requestMatchers("/actuator/**").hasAuthority("ROLE_PLATFORM_ADMIN")
             .anyRequest().authenticated()
         )
         .exceptionHandling(ex -> ex

@@ -4,6 +4,7 @@ import com.lirmo.multitenate.shared.response.ApiError;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
@@ -98,8 +99,21 @@ public class GlobalExceptionHandler {
       if (cause instanceof DomainException domain) {
         return handleDomain(domain, request);
       }
+      if (cause instanceof ServiceUnavailableException unavailable) {
+        return handleServiceUnavailable(unavailable, request);
+      }
     }
     return handleUnexpected(ex, request);
+  }
+
+  /* ---------- Temporarily unavailable (503) ---------- */
+
+  @ExceptionHandler(ServiceUnavailableException.class)
+  public ResponseEntity<ApiError> handleServiceUnavailable(final ServiceUnavailableException ex,
+                                                           final HttpServletRequest request) {
+    return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+        .header(HttpHeaders.RETRY_AFTER, String.valueOf(ex.getRetryAfterSeconds()))
+        .body(ApiError.of(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage(), request.getRequestURI()));
   }
 
   /* ---------- Unexpected (500) ---------- */

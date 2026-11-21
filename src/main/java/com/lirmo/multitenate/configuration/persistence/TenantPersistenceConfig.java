@@ -1,6 +1,7 @@
 package com.lirmo.multitenate.configuration.persistence;
 
 import com.lirmo.multitenate.configuration.tenantConfig.SpringCurrentTenantIdentifierResolver;
+import com.lirmo.multitenate.controlplane.tenant.application.usecases.support.TenantSchemaGate;
 import com.lirmo.multitenate.controlplane.tenant.domain.port.out.ShardRepository;
 import com.lirmo.multitenate.controlplane.tenant.domain.port.out.TenantRepository;
 import com.lirmo.multitenate.controlplane.tenant.infrastructure.datasource.TenantDataSourceRegistry;
@@ -33,12 +34,14 @@ public class TenantPersistenceConfig {
   public DataSource tenantRoutingDataSource(
       final TenantDataSourceRegistry registry,
       final TenantRepository tenantRepository,
-      final ShardRepository shardRepository) {
+      final ShardRepository shardRepository,
+      final TenantSchemaGate schemaGate) {
 
     return new TenantRoutingDataSource(
         registry,
         tenantRepository,
-        shardRepository);
+        shardRepository,
+        schemaGate);
   }
 
   @Bean("tenantEntityManagerFactory")
