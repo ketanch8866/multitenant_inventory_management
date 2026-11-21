@@ -54,7 +54,18 @@ app:
   security:
     allowed-origins: ${ALLOWED_ORIGINS:http://localhost:3000,http://localhost:5173}
 
+  crypto:
+    # Encrypts the passwords of the tenants' database roles. Required: base64 of 32 random bytes (openssl rand -base64 32).
+    credentials-key-id: ${CREDENTIALS_KEY_ID:k1}
+    credentials-key: ${CREDENTIALS_KEY}
+    # Only while re-encrypting after a key change.
+    previous-credentials-key-id: ${CREDENTIALS_PREVIOUS_KEY_ID:}
+    previous-credentials-key: ${CREDENTIALS_PREVIOUS_KEY:}
+
   tenant:
+    access:
+      # Most connections one tenant's database role may hold open, added up over all instances.
+      connection-limit: ${TENANT_ACCESS_CONNECTION_LIMIT:30}
     schema:
       # true: this instance brings every tenant database up to date at startup and then every minute.
       auto-migrate: ${TENANT_SCHEMA_AUTO_MIGRATE:true}

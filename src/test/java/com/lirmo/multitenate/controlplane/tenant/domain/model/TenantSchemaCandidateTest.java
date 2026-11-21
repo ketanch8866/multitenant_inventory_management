@@ -59,8 +59,27 @@ class TenantSchemaCandidateTest {
     assertTrue(candidate(V1, SchemaMigrationStatus.FAILED, 3, null).isDue(NOW, this.policy));
   }
 
+  @Test
+  void aTenantWithoutItsDatabaseRoleNeedsWorkEvenWhenTheSchemaIsCurrent() {
+    final TenantSchemaCandidate noRole =
+        new TenantSchemaCandidate("t-1", TARGET, V2, SchemaMigrationStatus.MIGRATED, 0, null, null, false);
+
+    assertFalse(noRole.isBehind(V2));
+    assertTrue(noRole.needsWork(V2));
+  }
+
+  @Test
+  void aTenantThatIsCurrentAndHasItsRoleNeedsNothing() {
+    assertFalse(candidate(V2, SchemaMigrationStatus.MIGRATED, 0, null).needsWork(V2));
+  }
+
+  @Test
+  void aTenantBehindOnTheSchemaNeedsWorkWhateverItsRole() {
+    assertTrue(candidate(V1, SchemaMigrationStatus.MIGRATED, 0, null).needsWork(V2));
+  }
+
   private static TenantSchemaCandidate candidate(
       final SchemaVersion version, final SchemaMigrationStatus status, final int attempts, final Instant lastAttempt) {
-    return new TenantSchemaCandidate("t-1", TARGET, version, status, attempts, null, lastAttempt);
+    return new TenantSchemaCandidate("t-1", TARGET, version, status, attempts, null, lastAttempt, true);
   }
 }

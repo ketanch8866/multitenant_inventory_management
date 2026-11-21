@@ -13,10 +13,16 @@ public record TenantSchemaCandidate(
     SchemaMigrationStatus status,
     int attempts,
     String lastError,
-    Instant lastAttemptAt) {
+    Instant lastAttemptAt,
+    boolean accessReady) {
 
   public boolean isBehind(final SchemaVersion required) {
     return this.version == null || this.version.compareTo(required) < 0;
+  }
+
+  /** Behind on the schema, or its database role has not been prepared yet. */
+  public boolean needsWork(final SchemaVersion required) {
+    return isBehind(required) || !this.accessReady;
   }
 
   /** A tenant that failed waits out its backoff; every other tenant is due straight away. */

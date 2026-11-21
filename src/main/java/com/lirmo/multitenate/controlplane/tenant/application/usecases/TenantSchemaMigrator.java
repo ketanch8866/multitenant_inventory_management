@@ -3,10 +3,7 @@ package com.lirmo.multitenate.controlplane.tenant.application.usecases;
 import com.lirmo.multitenate.controlplane.tenant.domain.model.*;
 import com.lirmo.multitenate.controlplane.tenant.domain.port.in.usecases.GetSchemaStatusUseCase;
 import com.lirmo.multitenate.controlplane.tenant.domain.port.in.usecases.MigrateTenantSchemasUseCase;
-import com.lirmo.multitenate.controlplane.tenant.domain.port.out.RequiredSchemaVersionProvider;
-import com.lirmo.multitenate.controlplane.tenant.domain.port.out.SchemaMigrationMetrics;
-import com.lirmo.multitenate.controlplane.tenant.domain.port.out.TenantSchemaPort;
-import com.lirmo.multitenate.controlplane.tenant.domain.port.out.TenantSchemaStateRepository;
+import com.lirmo.multitenate.controlplane.tenant.domain.port.out.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -37,6 +34,7 @@ public class TenantSchemaMigrator implements MigrateTenantSchemasUseCase, GetSch
 
   private final TenantSchemaStateRepository states;
   private final TenantSchemaPort schemas;
+  private final TenantAccessPort access;
   private final RequiredSchemaVersionProvider requiredVersion;
   private final SchemaMigrationMetrics metrics;
   private final SchemaMigrationPolicy policy;
@@ -83,7 +81,7 @@ public class TenantSchemaMigrator implements MigrateTenantSchemasUseCase, GetSch
 
   @Override
   public MigrationOutcome migrateOne(final String tenantId, final TenantMigrationTarget target) {
-    final MigrationOutcome outcome = this.schemas.migrate(target);
+    final MigrationOutcome outcome = prepare(tenantId, target);
     if (outcome instanceof MigrationOutcome.Migrated migrated) {
       this.states.recordMigrated(tenantId, migrated.version(), this.clock.instant());
     }
@@ -94,7 +92,7 @@ public class TenantSchemaMigrator implements MigrateTenantSchemasUseCase, GetSch
   public SchemaStatusReport status() {
     final SchemaVersion required = this.requiredVersion.required();
     final List<TenantSchemaCandidate> all = this.states.findActiveCandidates();
-    final int behind = (int) all.stream().filter(candidate -> candidate.isBehind(required)).count();
+    final int behind = (int) all.stream().filter(candidate -> candidate.needsWork(required)).count();
     final List<TenantSchemaCandidate> failed = all.stream()
         .filter(candidate -> candidate.status() == SchemaMigrationStatus.FAILED)
         .toList();
@@ -120,7 +118,7 @@ public class TenantSchemaMigrator implements MigrateTenantSchemasUseCase, GetSch
     final SchemaVersion required = this.requiredVersion.required();
     final Instant now = this.clock.instant();
     final List<TenantSchemaCandidate> due = this.states.findActiveCandidates().stream()
-        .filter(candidate -> candidate.isBehind(required))
+        .filter(candidate -> candidate.needsWork(required))
         .filter(candidate -> candidate.isDue(now, this.policy))
         .toList();
     this.metrics.runStarted(due.size());
@@ -150,7 +148,7 @@ public class TenantSchemaMigrator implements MigrateTenantSchemasUseCase, GetSch
   private void migrateTenant(final TenantSchemaCandidate candidate, final Tally tally) {
     final Instant started = this.clock.instant();
     try {
-      final MigrationOutcome outcome = this.schemas.migrate(candidate.target());
+      final MigrationOutcome outcome = prepare(candidate.tenantId(), candidate.target());
       recordOutcome(candidate.tenantId(), outcome, started, tally);
     } catch (final RuntimeException e) {
       if (wasInterrupted(e)) {
@@ -160,6 +158,21 @@ public class TenantSchemaMigrator implements MigrateTenantSchemasUseCase, GetSch
       }
       recordFailure(candidate.tenantId(), e, started, tally);
     }
+  }
+
+  /**
+   * The schema first, then the tenant's database role, which needs the tables to exist.
+   */
+  private MigrationOutcome prepare(final String tenantId, final TenantMigrationTarget target) {
+    final MigrationOutcome outcome = this.schemas.migrate(target);
+    if (!(outcome instanceof MigrationOutcome.Migrated)) {
+      return outcome;
+    }
+    final AccessOutcome accessOutcome = this.access.ensureAccess(new TenantAccessTarget(tenantId, target));
+    if (accessOutcome instanceof AccessOutcome.LockedByAnotherInstance) {
+      return new MigrationOutcome.LockedByAnotherInstance();
+    }
+    return outcome;
   }
 
   private void recordOutcome(

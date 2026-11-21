@@ -31,10 +31,12 @@ public class JdbcTenantSchemaStateRepository implements TenantSchemaStateReposit
 
   private static final String CANDIDATES_SQL = """
       SELECT t.id AS tenant_id, t.db_name, s.host, s.port,
-             st.schema_version, st.status, st.attempts, st.last_error, st.last_attempt_at
+             st.schema_version, st.status, st.attempts, st.last_error, st.last_attempt_at,
+             (c.tenant_id IS NOT NULL) AS access_ready
         FROM tenants t
         JOIN shards s ON s.id = t.shard_id
         LEFT JOIN tenant_schema_state st ON st.tenant_id = t.id
+        LEFT JOIN tenant_db_credentials c ON c.tenant_id = t.id
        WHERE t.status = 'ACTIVE' AND t.deleted = FALSE
        ORDER BY st.last_attempt_at NULLS FIRST, t.id
       """;
@@ -65,6 +67,21 @@ public class JdbcTenantSchemaStateRepository implements TenantSchemaStateReposit
 
   public JdbcTenantSchemaStateRepository(@Qualifier("masterDataSource") final DataSource masterDataSource) {
     this.jdbc = JdbcClient.create(masterDataSource);
+  }
+
+  private static TenantSchemaCandidate toCandidate(final String tenantId, final ResultSet row) throws SQLException {
+    final String version = row.getString("schema_version");
+    final String status = row.getString("status");
+    final OffsetDateTime lastAttempt = row.getObject("last_attempt_at", OffsetDateTime.class);
+    return new TenantSchemaCandidate(
+        tenantId,
+        new TenantMigrationTarget(row.getString("host"), row.getInt("port"), row.getString("db_name")),
+        version == null ? null : SchemaVersion.of(version),
+        status == null ? SchemaMigrationStatus.NOT_STARTED : SchemaMigrationStatus.valueOf(status),
+        row.getInt("attempts"),
+        row.getString("last_error"),
+        lastAttempt == null ? null : lastAttempt.toInstant(),
+        row.getBoolean("access_ready"));
   }
 
   @Override
@@ -108,7 +125,9 @@ public class JdbcTenantSchemaStateRepository implements TenantSchemaStateReposit
         .update();
   }
 
-  /** One unusable row (a mistyped shard host, say) must not stop every other tenant from being migrated. */
+  /**
+   * One unusable row (a mistyped shard host, say) must not stop every other tenant from being migrated.
+   */
   private TenantSchemaCandidate mapCandidate(final ResultSet row, final int rowNumber) throws SQLException {
     final String tenantId = row.getString("tenant_id");
     try {
@@ -117,19 +136,5 @@ public class JdbcTenantSchemaStateRepository implements TenantSchemaStateReposit
       log.error("Tenant skipped by the schema migrator because its row is unusable - tenantId: {}", tenantId, e);
       return null;
     }
-  }
-
-  private static TenantSchemaCandidate toCandidate(final String tenantId, final ResultSet row) throws SQLException {
-    final String version = row.getString("schema_version");
-    final String status = row.getString("status");
-    final OffsetDateTime lastAttempt = row.getObject("last_attempt_at", OffsetDateTime.class);
-    return new TenantSchemaCandidate(
-        tenantId,
-        new TenantMigrationTarget(row.getString("host"), row.getInt("port"), row.getString("db_name")),
-        version == null ? null : SchemaVersion.of(version),
-        status == null ? SchemaMigrationStatus.NOT_STARTED : SchemaMigrationStatus.valueOf(status),
-        row.getInt("attempts"),
-        row.getString("last_error"),
-        lastAttempt == null ? null : lastAttempt.toInstant());
   }
 }

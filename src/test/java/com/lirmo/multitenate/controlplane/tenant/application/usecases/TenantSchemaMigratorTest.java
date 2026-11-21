@@ -3,6 +3,7 @@ package com.lirmo.multitenate.controlplane.tenant.application.usecases;
 import com.lirmo.multitenate.controlplane.tenant.domain.exception.TenantSchemaMigrationException;
 import com.lirmo.multitenate.controlplane.tenant.domain.model.*;
 import com.lirmo.multitenate.controlplane.tenant.domain.port.out.SchemaMigrationMetrics;
+import com.lirmo.multitenate.controlplane.tenant.domain.port.out.TenantAccessPort;
 import com.lirmo.multitenate.controlplane.tenant.domain.port.out.TenantSchemaPort;
 import com.lirmo.multitenate.controlplane.tenant.domain.port.out.TenantSchemaStateRepository;
 import com.lirmo.multitenate.testsupport.MutableClock;
@@ -25,14 +26,17 @@ class TenantSchemaMigratorTest {
   private static final SchemaVersion V2 = SchemaVersion.of("2");
   private static final Instant START = Instant.parse("2026-11-07T10:00:00Z");
 
+  private final List<String> journal = new CopyOnWriteArrayList<>();
+  private final Set<String> withAccess = ConcurrentHashMap.newKeySet();
   private final MutableClock clock = new MutableClock(START);
-  private final InMemoryStates states = new InMemoryStates();
-  private final ScriptedSchemas schemas = new ScriptedSchemas(V2);
+  private final InMemoryStates states = new InMemoryStates(this.withAccess);
+  private final ScriptedSchemas schemas = new ScriptedSchemas(V2, this.journal);
+  private final RecordingAccess access = new RecordingAccess(this.journal, this.withAccess);
+  private final TenantSchemaMigrator migrator =
+      new TenantSchemaMigrator(this.states, this.schemas, this.access, () -> V2, this.metrics, this.policy, this.clock);
   private final RecordingMetrics metrics = new RecordingMetrics();
   private final SchemaMigrationPolicy policy =
       new SchemaMigrationPolicy(3, Duration.ofSeconds(30), Duration.ofMinutes(10), Duration.ofSeconds(30));
-  private final TenantSchemaMigrator migrator =
-      new TenantSchemaMigrator(this.states, this.schemas, () -> V2, this.metrics, this.policy, this.clock);
 
   /**
    * Fails with a clear message instead of hanging the build if the call waits for something it should not.
@@ -237,7 +241,7 @@ class TenantSchemaMigratorTest {
 
     this.schemas.stopBlocking();
     final TenantSchemaMigrator restarted =
-        new TenantSchemaMigrator(this.states, this.schemas, () -> V2, this.metrics, this.policy, this.clock);
+        new TenantSchemaMigrator(this.states, this.schemas, this.access, () -> V2, this.metrics, this.policy, this.clock);
     assertEquals(5, restarted.migratePending().migrated());
     assertEquals(8, this.states.countWithStatus(SchemaMigrationStatus.MIGRATED));
   }
@@ -290,6 +294,111 @@ class TenantSchemaMigratorTest {
     assertEquals(2, this.metrics.migrated.get());
     assertEquals(1, this.metrics.failed.get());
     assertEquals(1, this.metrics.skipped.get());
+  }
+
+  @Test
+  void aMigratedTenantAlsoGetsItsDatabaseAccessPrepared() {
+    this.states.addTenantWithoutAccess("a", null);
+
+    this.migrator.migratePending();
+
+    assertTrue(this.withAccess.contains("a"));
+    assertEquals(V2, this.states.versionOf("a"));
+  }
+
+  @Test
+  void accessIsPreparedAfterTheSchemaNeverBefore() {
+    this.states.addTenantWithoutAccess("a", null);
+
+    this.migrator.migratePending();
+
+    assertEquals(List.of("schema tenant_a", "access a"), this.journal);
+  }
+
+  @Test
+  void aTenantAtTheRequiredVersionButWithoutAccessIsStillDue() {
+    this.states.addTenantWithoutAccess("a", V2);
+
+    final MigrationReport first = this.migrator.migratePending();
+    final MigrationReport second = this.migrator.migratePending();
+
+    assertEquals(1, first.due());
+    assertEquals(1, first.migrated());
+    assertEquals(0, second.due());
+  }
+
+  @Test
+  void accessIsNotTouchedForTenantsThatNeedNothing() {
+    this.states.addTenant("a", V2);
+
+    this.migrator.migratePending();
+
+    assertTrue(this.journal.isEmpty(), this.journal.toString());
+  }
+
+  @Test
+  void aTenantWhoseSchemaIsLockedIsNotGivenAccessEither() {
+    this.states.addTenantWithoutAccess("a", null);
+    this.schemas.lockedFor("a");
+
+    final MigrationReport report = this.migrator.migratePending();
+
+    assertEquals(1, report.skippedLocked());
+    assertTrue(this.journal.stream().noneMatch(entry -> entry.startsWith("access")), this.journal.toString());
+  }
+
+  @Test
+  void aTenantWhoseAccessIsLockedIsSkippedAndNothingIsRecorded() {
+    this.states.addTenantWithoutAccess("a", null);
+    this.access.lockedFor("a");
+
+    final MigrationReport report = this.migrator.migratePending();
+
+    assertEquals(1, report.skippedLocked());
+    assertEquals(0, report.failed());
+    assertEquals(Optional.empty(), this.states.findVersion("a"));
+    assertEquals(SchemaMigrationStatus.NOT_STARTED, this.states.statusOf("a"));
+  }
+
+  @Test
+  void aFailureToPrepareAccessIsRecordedAsAFailureAndTheVersionIsNotRecorded() {
+    this.states.addTenantWithoutAccess("a", null);
+    this.access.failFor("a", new IllegalStateException("role could not be created"));
+
+    final MigrationReport report = this.migrator.migratePending();
+
+    assertEquals(1, report.failed());
+    assertEquals(SchemaMigrationStatus.FAILED, this.states.statusOf("a"));
+    assertEquals(null, this.states.versionOf("a"));
+    assertTrue(this.states.errorOf("a").contains("role could not be created"));
+  }
+
+  @Test
+  void migrateOnePreparesAccessToo() {
+    this.migrator.migrateOne("t1", new TenantMigrationTarget("shard.test", 5432, "tenant_t1"));
+
+    assertEquals(List.of("schema tenant_t1", "access t1"), this.journal);
+  }
+
+  @Test
+  void migrateOneRecordsNothingWhenAccessIsLockedElsewhere() {
+    this.access.lockedFor("t1");
+
+    final MigrationOutcome outcome = this.migrator.migrateOne("t1", new TenantMigrationTarget("shard.test", 5432, "tenant_t1"));
+
+    assertInstanceOf(MigrationOutcome.LockedByAnotherInstance.class, outcome);
+    assertEquals(Optional.empty(), this.states.findVersion("t1"));
+  }
+
+  @Test
+  void statusCountsATenantWithoutAccessAsBehind() {
+    this.states.addTenantWithoutAccess("a", V2);
+    this.states.addTenant("b", V2);
+
+    final SchemaStatusReport status = this.migrator.status();
+
+    assertEquals(1, status.current());
+    assertEquals(1, status.behind());
   }
 
   @Test
@@ -358,10 +467,20 @@ class TenantSchemaMigratorTest {
 
     private final List<String> tenants = new CopyOnWriteArrayList<>();
     private final Map<String, Row> rows = new ConcurrentHashMap<>();
+    private final Set<String> withAccess;
     private volatile boolean failWhenRecordingFailures;
+    InMemoryStates(final Set<String> withAccess) {
+      this.withAccess = withAccess;
+    }
+
+    void addTenantWithoutAccess(final String id, final SchemaVersion version) {
+      addTenant(id, version);
+      this.withAccess.remove(id);
+    }
 
     void addTenant(final String id, final SchemaVersion version) {
       this.tenants.add(id);
+      this.withAccess.add(id);
       if (version != null) {
         this.rows.put(id, new Row(version, SchemaMigrationStatus.MIGRATED, 0, null, null));
       }
@@ -402,9 +521,10 @@ class TenantSchemaMigratorTest {
       final TenantMigrationTarget target = new TenantMigrationTarget("shard.test", 5432, database(id));
       final Row row = this.rows.get(id);
       if (row == null) {
-        return new TenantSchemaCandidate(id, target, null, SchemaMigrationStatus.NOT_STARTED, 0, null, null);
+        return new TenantSchemaCandidate(id, target, null, SchemaMigrationStatus.NOT_STARTED, 0, null, null, this.withAccess.contains(id));
       }
-      return new TenantSchemaCandidate(id, target, row.version(), row.status(), row.attempts(), row.error(), row.lastAttemptAt());
+      return new TenantSchemaCandidate(id, target, row.version(), row.status(), row.attempts(), row.error(), row.lastAttemptAt(),
+          this.withAccess.contains(id));
     }
 
     @Override
@@ -435,6 +555,7 @@ class TenantSchemaMigratorTest {
   private static final class ScriptedSchemas implements TenantSchemaPort {
 
     private final SchemaVersion defaultVersion;
+    private final List<String> journal;
     private final Map<String, RuntimeException> failures = new ConcurrentHashMap<>();
     private final Set<String> failingWithInterruptFlag = ConcurrentHashMap.newKeySet();
     private final Set<String> locked = ConcurrentHashMap.newKeySet();
@@ -450,8 +571,9 @@ class TenantSchemaMigratorTest {
     private volatile long delayMillis;
     private volatile int blockAfter = -1;
 
-    ScriptedSchemas(final SchemaVersion defaultVersion) {
+    ScriptedSchemas(final SchemaVersion defaultVersion, final List<String> journal) {
       this.defaultVersion = defaultVersion;
+      this.journal = journal;
     }
 
     void failFor(final String tenant, final RuntimeException failure) {
@@ -529,6 +651,7 @@ class TenantSchemaMigratorTest {
     @Override
     public MigrationOutcome migrate(final TenantMigrationTarget target) {
       final String db = target.dbName();
+      this.journal.add("schema " + db);
       final int call = this.totalCalls.incrementAndGet();
       this.calls.computeIfAbsent(db, key -> new AtomicInteger()).incrementAndGet();
       this.maxInFlight.accumulateAndGet(this.inFlight.incrementAndGet(), Math::max);
@@ -571,6 +694,41 @@ class TenantSchemaMigratorTest {
       } catch (final InterruptedException e) {
         throw new TenantSchemaMigrationException("interrupted while migrating", e);
       }
+    }
+  }
+
+  private static final class RecordingAccess implements TenantAccessPort {
+    private final List<String> journal;
+    private final Set<String> withAccess;
+    private final Set<String> locked = ConcurrentHashMap.newKeySet();
+    private final Map<String, RuntimeException> failures = new ConcurrentHashMap<>();
+
+    RecordingAccess(final List<String> journal, final Set<String> withAccess) {
+      this.journal = journal;
+      this.withAccess = withAccess;
+    }
+
+    void lockedFor(final String tenantId) {
+      this.locked.add(tenantId);
+    }
+
+    void failFor(final String tenantId, final RuntimeException failure) {
+      this.failures.put(tenantId, failure);
+    }
+
+    @Override
+    public AccessOutcome ensureAccess(final TenantAccessTarget target) {
+      final String tenantId = target.tenantId();
+      this.journal.add("access " + tenantId);
+      final RuntimeException failure = this.failures.get(tenantId);
+      if (failure != null) {
+        throw failure;
+      }
+      if (this.locked.contains(tenantId)) {
+        return new AccessOutcome.LockedByAnotherInstance();
+      }
+      this.withAccess.add(tenantId);
+      return new AccessOutcome.Ready();
     }
   }
 
