@@ -1,21 +1,19 @@
 package com.lirmo.multitenate.dataplane.stockMovement.application.usecases;
 
+import com.lirmo.multitenate.dataplane.product.application.usecases.support.ProductLookupHelper;
 import com.lirmo.multitenate.dataplane.product.domain.model.Product;
-import com.lirmo.multitenate.dataplane.product.domain.port.out.ProductRepository;
-import com.lirmo.multitenate.dataplane.stockMovement.domain.exception.StockDomainException;
+import com.lirmo.multitenate.dataplane.stockMovement.application.usecases.support.StockLevelUpdater;
 import com.lirmo.multitenate.dataplane.stockMovement.domain.model.StockMovement;
-import com.lirmo.multitenate.dataplane.stockMovement.domain.model.StockMovementType;
 import com.lirmo.multitenate.dataplane.stockMovement.domain.port.in.command.CreateStockMovementCommand;
 import com.lirmo.multitenate.dataplane.stockMovement.domain.port.in.usecases.CreateStockMovementUseCase;
+import com.lirmo.multitenate.dataplane.stockMovement.domain.port.out.StockMovementAppender;
 import com.lirmo.multitenate.dataplane.stockMovement.domain.port.out.StockMovementRepository;
-import com.lirmo.multitenate.shared.exception.ResourceNotFoundException;
 import com.lirmo.multitenate.shared.transaction.TenantTransactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
-import java.time.Instant;
-
+import java.util.Optional;
 
 @Service
 @RequiredArgsConstructor
@@ -23,31 +21,21 @@ import java.time.Instant;
 public class CreateStockMovementService implements CreateStockMovementUseCase {
 
   private final StockMovementRepository stockMovementRepository;
-  private final ProductRepository productRepository;
+  private final StockMovementAppender appender;
+  private final StockLevelUpdater levelUpdater;
+  private final ProductLookupHelper productLookupHelper;
 
   @Override
   @TenantTransactional
   public StockMovement createStockMovement(final CreateStockMovementCommand command) {
-
-    final var existing = this.stockMovementRepository.findByIdempotencyKey(command.idempotencyKey());
-    if (existing.isPresent()) {
+    final Optional<StockMovement> replay = this.stockMovementRepository.findByIdempotencyKey(command.idempotencyKey());
+    if (replay.isPresent()) {
       log.info("Duplicate request detected via idempotency key - returning existing movement id: {}",
-          existing.get().getId());
-      return existing.get();
+          replay.get().getId());
+      return replay.get();
     }
 
-    final Product product = this.productRepository.findByIdForUpdate(command.productId())
-        .orElseThrow(() -> new ResourceNotFoundException("Product not found with id " + command.productId()));
-
-    if (command.typeMvt() == StockMovementType.OUT) {
-      final int available = this.stockMovementRepository.calculateAvailableQuantity(product.getId());
-      if (available < command.quantity()) {
-        log.warn("Stock movement rejected - insufficient stock. product: {}, available: {}, requested: {}",
-            product.getId(), available, command.quantity());
-        throw StockDomainException.insufficientStock(product.getId(), available, command.quantity());
-      }
-    }
-
+    final Product product = this.productLookupHelper.requireProduct(command.productId());
     final StockMovement movement = StockMovement.builder()
         .typeMvt(command.typeMvt())
         .quantity(command.quantity())
@@ -55,15 +43,19 @@ public class CreateStockMovementService implements CreateStockMovementUseCase {
         .comment(command.comment())
         .productId(product.getId())
         .idempotencyKey(command.idempotencyKey())
-        .createdAt(Instant.now())
         .createdBy(command.createdBy())
         .deleted(false)
         .build();
-
     movement.validate();
-    final StockMovement saved = this.stockMovementRepository.save(movement);
+
+    final Optional<StockMovement> recorded = this.appender.appendIfAbsent(movement);
+    if (recorded.isEmpty()) {
+      return this.stockMovementRepository.findByIdempotencyKey(command.idempotencyKey()).orElseThrow(
+          () -> new IllegalStateException("A stock movement conflicted with one that cannot be found afterwards"));
+    }
+    this.levelUpdater.apply(recorded.get());
     log.info("Stock movement created - id: {}, product: {}, type: {}, qty: {}",
-        saved.getId(), saved.getProductId(), saved.getTypeMvt(), saved.getQuantity());
-    return saved;
+        recorded.get().getId(), recorded.get().getProductId(), recorded.get().getTypeMvt(), recorded.get().getQuantity());
+    return recorded.get();
   }
 }

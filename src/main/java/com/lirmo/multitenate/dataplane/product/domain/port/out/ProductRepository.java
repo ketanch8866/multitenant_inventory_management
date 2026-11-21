@@ -11,8 +11,6 @@ public interface ProductRepository {
 
   Optional<Product> findByIdAndDeletedFalse(String id);
 
-  Optional<Product> findByIdForUpdate(String id);
-
   PageResult<Product> findAllByDeletedFalse(int page, int size);
 
   boolean existsByReferenceIgnoreCaseAndDeletedFalse(String reference);

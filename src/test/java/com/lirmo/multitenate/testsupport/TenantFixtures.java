@@ -57,4 +57,44 @@ public final class TenantFixtures {
         .update();
     return id;
   }
+
+  /**
+   * A product inside a tenant database. Returns its id.
+   */
+  public static String insertProduct(final DataSource tenantDatabase, final String tenantId) {
+    final String id = UUID.randomUUID().toString();
+    JdbcClient.create(tenantDatabase).sql("""
+            INSERT INTO products (id, tenant_id, name, reference, alert_threshold, price,
+                                  version, created_at, created_by, deleted)
+            VALUES (:id, :tenantId, 'Bolt', :reference, 0, 1.00, 0, now(), 'it', FALSE)
+            """)
+        .param("id", id)
+        .param("tenantId", tenantId)
+        .param("reference", "REF-" + id)
+        .update();
+    return id;
+  }
+
+  /**
+   * A ledger row written straight into the table, the way old data got there. Returns its id.
+   */
+  public static String insertMovement(
+      final DataSource tenantDatabase, final String tenantId, final String productId, final String type,
+      final int quantity, final boolean deleted) {
+    final String id = UUID.randomUUID().toString();
+    JdbcClient.create(tenantDatabase).sql("""
+            INSERT INTO stock_movements (id, tenant_id, type_mvt, quantity, date_mvt, product_id, idempotency_key,
+                                         version, created_at, created_by, deleted)
+            VALUES (:id, :tenantId, :type, :quantity, current_date, :productId, :key, 0, now(), 'it', :deleted)
+            """)
+        .param("id", id)
+        .param("tenantId", tenantId)
+        .param("type", type)
+        .param("quantity", quantity)
+        .param("productId", productId)
+        .param("key", "seed-" + id)
+        .param("deleted", deleted)
+        .update();
+    return id;
+  }
 }

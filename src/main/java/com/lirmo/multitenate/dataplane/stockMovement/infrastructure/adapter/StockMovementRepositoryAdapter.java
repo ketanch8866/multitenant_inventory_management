@@ -23,11 +23,6 @@ public class StockMovementRepositoryAdapter implements StockMovementRepository {
   private final StockMovementPersistenceMapper mapper;
 
   @Override
-  public StockMovement save(final StockMovement stockMovement) {
-    return this.mapper.toDomain(this.jpaRepository.save(this.mapper.toEntity(stockMovement)));
-  }
-
-  @Override
   public Optional<StockMovement> findByIdAndDeletedFalse(final String id) {
     return this.jpaRepository.findByIdAndDeletedFalse(id).map(this.mapper::toDomain);
   }
@@ -49,10 +44,5 @@ public class StockMovementRepositoryAdapter implements StockMovementRepository {
 
     final List<StockMovement> content = result.getContent().stream().map(this.mapper::toDomain).toList();
     return new PageResult<>(content, result.getNumber(), result.getSize(), result.getTotalElements(), result.getTotalPages());
-  }
-
-  @Override
-  public int calculateAvailableQuantity(final String productId) {
-    return this.jpaRepository.calculateAvailableQuantity(productId);
   }
 }

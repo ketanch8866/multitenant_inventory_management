@@ -31,12 +31,12 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Real PostgreSQL, real Flyway, real advisory locks. Every test builds its own master database and its own tenant
- * databases, all created at V1 like the tenants that exist today. {@code db/migration-it/V2__it_dummy.sql} (test
- * classpath only) plays the part of the next real migration.
+ * databases, all created at V1 like the tenants that exist today. {@code db/migration-it/V1000__it_dummy.sql} (test
+ * classpath only) plays the part of a migration that comes after the real ones.
  */
 class TenantSchemaMigratorIT {
 
-  private static final SchemaVersion V2 = SchemaVersion.of("2");
+  private static final SchemaVersion LATEST = SchemaVersion.of("1000");
   private static final List<String> LOCATIONS = List.of("classpath:db/migration/tenant", "classpath:db/migration-it");
   private static final SchemaMigrationPolicy POLICY =
       new SchemaMigrationPolicy(4, Duration.ofSeconds(30), Duration.ofHours(1), Duration.ofSeconds(30));
@@ -66,8 +66,8 @@ class TenantSchemaMigratorIT {
         .orElseThrow();
   }
 
-  private static int appliedV2(final String database) throws SQLException {
-    return count(database, "SELECT count(*) FROM flyway_schema_history WHERE version = '2' AND success");
+  private static int appliedDummy(final String database) throws SQLException {
+    return count(database, "SELECT count(*) FROM flyway_schema_history WHERE version = '1000' AND success");
   }
 
   private static boolean hasDummyTable(final String database) throws SQLException {
@@ -105,11 +105,11 @@ class TenantSchemaMigratorIT {
     assertEquals(20, first.migrated());
     assertEquals(0, first.failed());
     for (final String database : world.databases) {
-      assertEquals(1, appliedV2(database));
+      assertEquals(1, appliedDummy(database));
       assertTrue(hasDummyTable(database));
     }
     for (final String tenantId : world.tenantIds) {
-      assertEquals(Optional.of(V2), world.states.findVersion(tenantId));
+      assertEquals(Optional.of(LATEST), world.states.findVersion(tenantId));
     }
     assertEquals(0, migrator.migratePending().due());
   }
@@ -136,10 +136,10 @@ class TenantSchemaMigratorIT {
     }
 
     for (final String database : world.databases) {
-      assertEquals(1, appliedV2(database), "V2 must be applied exactly once in " + database);
+      assertEquals(1, appliedDummy(database), "The extra migration must be applied exactly once in " + database);
     }
     for (final String tenantId : world.tenantIds) {
-      assertEquals(Optional.of(V2), world.states.findVersion(tenantId));
+      assertEquals(Optional.of(LATEST), world.states.findVersion(tenantId));
     }
     assertEquals(0, migrator(world).migratePending().due());
   }
@@ -160,14 +160,14 @@ class TenantSchemaMigratorIT {
       assertEquals(4, during.migrated());
       assertEquals(1, during.skippedLocked());
       assertEquals(0, during.failed());
-      assertEquals(0, appliedV2(busyDatabase));
+      assertEquals(0, appliedDummy(busyDatabase));
       assertEquals(Optional.empty(), world.states.findVersion(busyTenant));
     }
 
     final MigrationReport after = migrator(world).migratePending();
 
     assertEquals(1, after.migrated());
-    assertEquals(1, appliedV2(busyDatabase));
+    assertEquals(1, appliedDummy(busyDatabase));
   }
 
   @Test
@@ -213,7 +213,7 @@ class TenantSchemaMigratorIT {
 
     assertEquals(12, restarted.migrated());
     for (final String database : world.databases) {
-      assertEquals(1, appliedV2(database));
+      assertEquals(1, appliedDummy(database));
     }
   }
 
@@ -275,10 +275,10 @@ class TenantSchemaMigratorIT {
     final MigrationOutcome outcome = migrator(world).migrateOne(
         tenantId, new TenantMigrationTarget(PostgresTestSupport.host(), PostgresTestSupport.port(), database));
 
-    assertEquals(V2, assertInstanceOf(MigrationOutcome.Migrated.class, outcome).version());
-    assertEquals(Optional.of(V2), world.states.findVersion(tenantId));
+    assertEquals(LATEST, assertInstanceOf(MigrationOutcome.Migrated.class, outcome).version());
+    assertEquals(Optional.of(LATEST), world.states.findVersion(tenantId));
     assertTrue(hasDummyTable(database));
-    assertEquals(1, appliedV2(database));
+    assertEquals(1, appliedDummy(database));
   }
 
   /**
@@ -306,6 +306,7 @@ class TenantSchemaMigratorIT {
       Flyway.configure()
           .dataSource(PostgresTestSupport.urlOf(database), ADMIN.adminUsername(), ADMIN.adminPassword())
           .locations("classpath:db/migration/tenant")
+          .target("1")
           .load()
           .migrate();
       return register(database, status, deleted);

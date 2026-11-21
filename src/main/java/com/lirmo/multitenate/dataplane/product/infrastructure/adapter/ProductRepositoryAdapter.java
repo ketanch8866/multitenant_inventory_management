@@ -34,11 +34,6 @@ public class ProductRepositoryAdapter implements ProductRepository {
   }
 
   @Override
-  public Optional<Product> findByIdForUpdate(final String id) {
-    return this.jpaRepository.findByIdForUpdate(id).map(this.mapper::toDomain);
-  }
-
-  @Override
   public PageResult<Product> findAllByDeletedFalse(final int page, final int size) {
     final Page<ProductEntity> result = this.jpaRepository.findAllByDeletedFalse(
         PageRequest.of(page, size, Sort.by(Sort.Direction.ASC, "name")));

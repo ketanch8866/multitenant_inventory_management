@@ -7,8 +7,6 @@ import java.util.Optional;
 
 public interface StockMovementRepository {
 
-  StockMovement save(StockMovement stockMovement);
-
   Optional<StockMovement> findByIdAndDeletedFalse(String id);
 
   Optional<StockMovement> findByIdempotencyKey(String idempotencyKey);
@@ -16,6 +14,4 @@ public interface StockMovementRepository {
   boolean existsByReversalOfMovementId(String movementId);
 
   PageResult<StockMovement> findAllByProductIdAndDeletedFalse(String productId, int page, int size);
-
-  int calculateAvailableQuantity(String productId);
 }
