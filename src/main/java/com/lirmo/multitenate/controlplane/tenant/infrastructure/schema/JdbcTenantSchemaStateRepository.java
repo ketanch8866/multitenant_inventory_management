@@ -32,7 +32,7 @@ public class JdbcTenantSchemaStateRepository implements TenantSchemaStateReposit
   private static final String CANDIDATES_SQL = """
       SELECT t.id AS tenant_id, t.db_name, s.host, s.port,
              st.schema_version, st.status, st.attempts, st.last_error, st.last_attempt_at,
-             (c.tenant_id IS NOT NULL) AS access_ready
+             (c.tenant_id IS NOT NULL AND c.pending_password_cipher IS NULL) AS access_ready
         FROM tenants t
         JOIN shards s ON s.id = t.shard_id
         LEFT JOIN tenant_schema_state st ON st.tenant_id = t.id

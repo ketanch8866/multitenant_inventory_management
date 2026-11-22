@@ -28,4 +28,26 @@ public class TenantCredentialVault {
   public void store(final String tenantId, final TenantDbCredentials credentials) {
     this.repository.save(tenantId, credentials.user(), this.cipher.encrypt(credentials.password(), tenantId), this.clock.instant());
   }
+
+  /**
+   * True from the moment a rotation records its new password until the rotation has been completed.
+   */
+  public boolean rotationPending(final String tenantId) {
+    return this.repository.findPending(tenantId).isPresent();
+  }
+
+  /**
+   * The password an unfinished rotation was moving to.
+   */
+  public Optional<String> pendingPassword(final String tenantId) {
+    return this.repository.findPending(tenantId).map(pending -> this.cipher.decrypt(pending, tenantId));
+  }
+
+  public void beginRotation(final String tenantId, final String newPassword) {
+    this.repository.savePending(tenantId, this.cipher.encrypt(newPassword, tenantId));
+  }
+
+  public void completeRotation(final String tenantId) {
+    this.repository.promotePending(tenantId, this.clock.instant());
+  }
 }

@@ -11,4 +11,10 @@ public interface TenantAccessPort {
    * migration has added since.
    */
   AccessOutcome ensureAccess(TenantAccessTarget target);
+
+  /**
+   * Gives the tenant's role a new random password and stores it. A rotation that was interrupted earlier is finished
+   * instead. Either way a crash at any point is repaired by the next call to this method or to {@link #ensureAccess}.
+   */
+  AccessOutcome rotatePassword(TenantAccessTarget target);
 }

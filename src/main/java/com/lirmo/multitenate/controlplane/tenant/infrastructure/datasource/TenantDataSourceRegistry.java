@@ -1,5 +1,6 @@
 package com.lirmo.multitenate.controlplane.tenant.infrastructure.datasource;
 
+import com.lirmo.multitenate.controlplane.tenant.domain.port.out.TenantConnectionCache;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import lombok.RequiredArgsConstructor;
@@ -16,9 +17,11 @@ import java.util.function.Supplier;
 @Component
 @RequiredArgsConstructor
 @Slf4j
-public class TenantDataSourceRegistry {
+public class TenantDataSourceRegistry implements TenantConnectionCache {
 
-  private final TenantDatasourceProperties properties;
+  private static final String APPLICATION_NAME = "multitenate-data";
+
+  private final TenantPoolProperties properties;
   private final Map<String, DataSource> pools = new ConcurrentHashMap<>();
 
   public DataSource resolve(final String tenantId, final Supplier<TenantConnectionInfo> connectionInfoSupplier) {
@@ -31,6 +34,7 @@ public class TenantDataSourceRegistry {
     });
   }
 
+  @Override
   public void evict(final String tenantId) {
     final DataSource removed = this.pools.remove(tenantId);
     if (removed instanceof HikariDataSource hikari) {
@@ -46,10 +50,10 @@ public class TenantDataSourceRegistry {
 
   private DataSource buildDataSource(final String tenantId, final TenantConnectionInfo info) {
     final HikariConfig config = new HikariConfig();
-    config.setJdbcUrl("jdbc:postgresql://%s:%d/%s".formatted(
-        info.host(), info.port(), info.dbName().getValue()));
-    config.setUsername(this.properties.adminUsername());
-    config.setPassword(this.properties.adminPassword());
+    config.setJdbcUrl("jdbc:postgresql://%s:%d/%s?ApplicationName=%s".formatted(
+        info.host(), info.port(), info.dbName().getValue(), APPLICATION_NAME));
+    config.setUsername(info.credentials().user());
+    config.setPassword(info.credentials().password());
     config.setDriverClassName(this.properties.driverClassName());
 
     config.setMaximumPoolSize(this.properties.maxPoolSizePerTenant());

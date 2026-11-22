@@ -730,6 +730,11 @@ class TenantSchemaMigratorTest {
       this.withAccess.add(tenantId);
       return new AccessOutcome.Ready();
     }
+
+    @Override
+    public AccessOutcome rotatePassword(final TenantAccessTarget target) {
+      throw new UnsupportedOperationException("the migrator never rotates passwords");
+    }
   }
 
   private static final class RecordingMetrics implements SchemaMigrationMetrics {

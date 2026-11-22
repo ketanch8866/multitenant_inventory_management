@@ -66,6 +66,13 @@ app:
     access:
       # Most connections one tenant's database role may hold open, added up over all instances.
       connection-limit: ${TENANT_ACCESS_CONNECTION_LIMIT:30}
+      rotation:
+        # false until a password change reaches every instance's connection pools (P0-5). Until then rotate a tenant
+        # by hand (POST /api/v1/platform/tenants/{id}/db-credentials/rotation) and restart any other instances.
+        enabled: ${TENANT_ACCESS_ROTATION_ENABLED:false}
+        # A password older than this is rotated by the scheduled run. 0s rotates all of them (retires an old key).
+        max-age: ${TENANT_ACCESS_ROTATION_MAX_AGE:90d}
+        batch-size: ${TENANT_ACCESS_ROTATION_BATCH_SIZE:20}
     schema:
       # true: this instance brings every tenant database up to date at startup and then every minute.
       auto-migrate: ${TENANT_SCHEMA_AUTO_MIGRATE:true}
