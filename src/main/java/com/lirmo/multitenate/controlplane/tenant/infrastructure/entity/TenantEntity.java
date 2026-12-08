@@ -1,6 +1,7 @@
 package com.lirmo.multitenate.controlplane.tenant.infrastructure.entity;
 
 import com.lirmo.multitenate.controlplane.tenant.domain.model.DbName;
+import com.lirmo.multitenate.controlplane.tenant.domain.model.ProvisioningStep;
 import com.lirmo.multitenate.controlplane.tenant.domain.model.TenantSlug;
 import com.lirmo.multitenate.controlplane.tenant.domain.model.TenantStatus;
 import com.lirmo.multitenate.shared.entities.BaseEntity;
@@ -53,7 +54,7 @@ public class TenantEntity extends BaseEntity {
   @Column(name = "admin_username", nullable = false)
   private String adminUsername;
 
-  @Column(name = "admin_password", nullable = false)
+  @Column(name = "admin_password")
   private String adminPassword;
 
   @Column(name = "provisioning_attempts", nullable = false)
@@ -62,4 +63,17 @@ public class TenantEntity extends BaseEntity {
 
   @Column(name = "last_provisioning_attempt_at")
   private Instant lastProvisioningAttemptAt;
+
+  @Column(name = "provisioning_step", length = 30)
+  @Enumerated(EnumType.STRING)
+  private ProvisioningStep provisioningStep;
+
+  @Column(name = "provisioning_lease_owner", length = 100)
+  private String provisioningLeaseOwner;
+
+  @Column(name = "provisioning_lease_until")
+  private Instant provisioningLeaseUntil;
+
+  @Column(name = "activated_at")
+  private Instant activatedAt;
 }

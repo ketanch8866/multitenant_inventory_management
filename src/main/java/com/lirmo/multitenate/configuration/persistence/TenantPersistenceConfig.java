@@ -4,8 +4,8 @@ import com.lirmo.multitenate.configuration.tenantConfig.SpringCurrentTenantIdent
 import com.lirmo.multitenate.controlplane.tenant.application.usecases.support.TenantConnectionAdmission;
 import com.lirmo.multitenate.controlplane.tenant.domain.port.out.ShardRepository;
 import com.lirmo.multitenate.controlplane.tenant.domain.port.out.TenantRepository;
-import com.lirmo.multitenate.controlplane.tenant.infrastructure.datasource.TenantDataSourceRegistry;
-import com.lirmo.multitenate.controlplane.tenant.infrastructure.datasource.TenantRoutingDataSource;
+import com.lirmo.multitenate.controlplane.tenant.infrastructure.datasource.TenantAwareDataSource;
+import com.lirmo.multitenate.controlplane.tenant.infrastructure.datasource.TenantPoolManager;
 import com.lirmo.multitenate.shared.transaction.TransactionManagers;
 import lombok.RequiredArgsConstructor;
 import org.hibernate.cfg.AvailableSettings;
@@ -32,13 +32,13 @@ public class TenantPersistenceConfig {
 
   @Bean
   public DataSource tenantRoutingDataSource(
-      final TenantDataSourceRegistry registry,
+      final TenantPoolManager pools,
       final TenantRepository tenantRepository,
       final ShardRepository shardRepository,
       final TenantConnectionAdmission admission) {
 
-    return new TenantRoutingDataSource(
-        registry,
+    return new TenantAwareDataSource(
+        pools,
         tenantRepository,
         shardRepository,
         admission);

@@ -4,8 +4,8 @@ import com.lirmo.multitenate.controlplane.authentication.domain.port.in.RefreshT
 import com.lirmo.multitenate.controlplane.tenant.application.usecases.support.TenantLookupHelper;
 import com.lirmo.multitenate.controlplane.tenant.domain.model.Tenant;
 import com.lirmo.multitenate.controlplane.tenant.domain.port.in.usecases.DeleteTenantUseCase;
+import com.lirmo.multitenate.controlplane.tenant.domain.port.out.TenantConnectionCache;
 import com.lirmo.multitenate.controlplane.tenant.domain.port.out.TenantRepository;
-import com.lirmo.multitenate.controlplane.tenant.infrastructure.datasource.TenantDataSourceRegistry;
 import com.lirmo.multitenate.shared.transaction.ControlPlaneTransactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -19,14 +19,14 @@ import org.springframework.stereotype.Service;
 public class DeleteTenantService implements DeleteTenantUseCase {
   private final TenantLookupHelper lookupHelper;
   private final TenantRepository tenantRepository;
-  private final TenantDataSourceRegistry registry;
+  private final TenantConnectionCache connections;
   private final RefreshTokenUseCase refreshTokens;
 
   @Override
   public void deleteTenant(final String tenantId, final String deletedBy) {
     final Tenant tenant = this.lookupHelper.requireTenant(tenantId);
     this.tenantRepository.save(tenant.softDelete(deletedBy));
-    this.registry.evict(tenantId);
+    this.connections.evict(tenantId);
     this.refreshTokens.revokeSessionsOfTenant(tenantId);
     log.warn("Tenant soft-deleted (physical database NOT dropped) - tenantId: {}, by: {}", tenantId, deletedBy);
   }

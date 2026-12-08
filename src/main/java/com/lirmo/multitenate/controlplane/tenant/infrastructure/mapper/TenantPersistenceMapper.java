@@ -32,6 +32,10 @@ public class TenantPersistenceMapper {
         .version(tenant.getVersion())
         .provisioningAttempts(tenant.getProvisioningAttempts())
         .lastProvisioningAttemptAt(tenant.getLastProvisioningAttemptAt())
+        .provisioningStep(tenant.getProvisioningStep())
+        .provisioningLeaseOwner(tenant.getProvisioningLeaseOwner())
+        .provisioningLeaseUntil(tenant.getProvisioningLeaseUntil())
+        .activatedAt(tenant.getActivatedAt())
         .build();
   }
 
@@ -60,6 +64,10 @@ public class TenantPersistenceMapper {
         .version(entity.getVersion())
         .provisioningAttempts(entity.getProvisioningAttempts())
         .lastProvisioningAttemptAt(entity.getLastProvisioningAttemptAt())
+        .provisioningStep(entity.getProvisioningStep())
+        .provisioningLeaseOwner(entity.getProvisioningLeaseOwner())
+        .provisioningLeaseUntil(entity.getProvisioningLeaseUntil())
+        .activatedAt(entity.getActivatedAt())
         .build();
   }
 }

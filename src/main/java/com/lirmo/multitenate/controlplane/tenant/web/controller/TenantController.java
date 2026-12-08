@@ -10,11 +10,12 @@ import com.lirmo.multitenate.controlplane.tenant.web.mapper.TenantWebMapper;
 import com.lirmo.multitenate.shared.response.PagedResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
+
+import java.net.URI;
 
 @RestController
 @RequestMapping("/api/v1/platform/tenants")
@@ -29,6 +30,7 @@ public class TenantController {
   private final SuspendTenantUseCase suspendTenantUseCase;
   private final DeactivateTenantUseCase deactivateTenantUseCase;
   private final RetryProvisioningUseCase retryProvisioningUseCase;
+  private final AbandonProvisioningUseCase abandonProvisioningUseCase;
   private final DeleteTenantUseCase deleteTenantUseCase;
   private final TenantWebMapper mapper;
 
@@ -36,7 +38,9 @@ public class TenantController {
   public ResponseEntity<TenantResponse> createTenant(@Valid @RequestBody final CreateTenantRequest request,
                                                      final Authentication authentication) {
     final Tenant created = this.createTenantUseCase.createTenant(this.mapper.toCommand(request, authentication.getName()));
-    return ResponseEntity.status(HttpStatus.CREATED).body(TenantResponse.from(created));
+    return ResponseEntity.accepted()
+        .location(URI.create("/api/v1/platform/tenants/" + created.getId()))
+        .body(TenantResponse.from(created));
   }
 
   @GetMapping("/{tenantId}")
@@ -77,7 +81,14 @@ public class TenantController {
 
   @PostMapping("/{tenantId}/retry-provisioning")
   public ResponseEntity<TenantResponse> retryProvisioning(@PathVariable final String tenantId, final Authentication authentication) {
-    return ResponseEntity.ok(TenantResponse.from(this.retryProvisioningUseCase.retryProvisioning(tenantId, authentication.getName())));
+    return ResponseEntity.accepted()
+        .body(TenantResponse.from(this.retryProvisioningUseCase.retryProvisioning(tenantId, authentication.getName())));
+  }
+
+  @PostMapping("/{tenantId}/abandon-provisioning")
+  public ResponseEntity<Void> abandonProvisioning(@PathVariable final String tenantId, final Authentication authentication) {
+    this.abandonProvisioningUseCase.abandonProvisioning(tenantId, authentication.getName());
+    return ResponseEntity.noContent().build();
   }
 
   @DeleteMapping("/{tenantId}")

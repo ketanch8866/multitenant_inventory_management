@@ -85,11 +85,34 @@ services:
       TENANT_DB_ADMIN_USERNAME: postgres
       TENANT_DB_ADMIN_PASSWORD: Ketan@1512
 
+      # Where the app finds the two shard servers FROM INSIDE the compose network: service name + internal port.
+      # Every connection to a shard uses the host/port stored in the shards table of the master DB, and these settings
+      # make the app write them there at startup (app.tenant.shard-registry in application-dev.yaml). Started from
+      # IntelliJ instead, the app needs none of these: its defaults are localhost:5433 and localhost:5434.
+      SHARD_01_HOST: postgres-shard01
+      SHARD_01_PORT: "5432"
+      SHARD_02_HOST: postgres-shard02
+      SHARD_02_PORT: "5432"
+
+      # Encrypts the passwords of the tenants' database roles, which are stored in the master DB. That DB is the same
+      # whether the app runs here or in IntelliJ, so this must be the SAME value as in your IntelliJ run configuration.
+      # Create one with: openssl rand -base64 32   (put it in .env, never in this file)
+      CREDENTIALS_KEY: "${CREDENTIALS_KEY:?CREDENTIALS_KEY is missing - add it to .env, same value as in IntelliJ}"
+      CREDENTIALS_KEY_ID: "${CREDENTIALS_KEY_ID:-k1}"
+
+      # Optional, both off by default. What they do and how to manage the result by hand:
+      # docs/runbooks/tenant-databases.md
+      TENANT_TEMPLATE_ENABLED: "${TENANT_TEMPLATE_ENABLED:-false}"
+      TENANT_PROVISIONING_AUTO_RETRY_ENABLED: "${TENANT_PROVISIONING_AUTO_RETRY_ENABLED:-false}"
+
       # Full PEM content — see the security-fixes delivery earlier in this
       # conversation for how PemRsaKeyProvider consumes these directly (no
       # file, ever). Generate a fresh key pair, do not reuse an old one.
       JWT_PRIVATE_KEY_PEM: ${JWT_PRIVATE_KEY_PEM}
       JWT_PUBLIC_KEY_PEM: ${JWT_PUBLIC_KEY_PEM}
+      PLATFORM_BOOTSTRAP_USERNAME: ${PLATFORM_BOOTSTRAP_USERNAME}
+      PLATFORM_BOOTSTRAP_EMAIL: ${PLATFORM_BOOTSTRAP_EMAIL}
+      PLATFORM_BOOTSTRAP_PASSWORD: ${PLATFORM_BOOTSTRAP_PASSWORD}
 
 volumes:
   master_db_data:

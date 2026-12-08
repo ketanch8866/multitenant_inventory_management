@@ -52,7 +52,7 @@ app:
     refresh-token-expiration: ${JWT_REFRESH_TOKEN_EXPIRATION:30d}
 
   security:
-    allowed-origins: ${ALLOWED_ORIGINS:http://localhost:3000,http://localhost:5173}
+    allowed-origins: ${ALLOWED_ORIGINS:http://localhost:3000,http://localhost:50681
 
   crypto:
     # Encrypts the passwords of the tenants' database roles. Required: base64 of 32 random bytes (openssl rand -base64 32).
@@ -73,11 +73,41 @@ app:
         # A password older than this is rotated by the scheduled run. 0s rotates all of them (retires an old key).
         max-age: ${TENANT_ACCESS_ROTATION_MAX_AGE:90d}
         batch-size: ${TENANT_ACCESS_ROTATION_BATCH_SIZE:20}
+    provisioning:
+      # true: this instance runs the provisioning steps of new tenants. Several instances share the work safely.
+      enabled: ${TENANT_PROVISIONING_ENABLED:true}
+      # How long a worker may hold a tenant before another instance may take it over. One step must take less.
+      lease: ${TENANT_PROVISIONING_LEASE:5m}
+      # The most tenants one run takes; the next run starts after poll-interval.
+      max-per-run: ${TENANT_PROVISIONING_MAX_PER_RUN:10}
+      poll-interval: ${TENANT_PROVISIONING_POLL_INTERVAL:PT5S}
+      # Retries a tenant whose provisioning failed, without anyone pressing the button. Off by default.
+      auto-retry:
+        enabled: ${TENANT_PROVISIONING_AUTO_RETRY_ENABLED:false}
+        # Automatic retries stop once the tenant has failed this many times. The tenant's own limit of 5 still applies,
+        # so what is left after them stays for a person.
+        max-attempts: ${TENANT_PROVISIONING_AUTO_RETRY_MAX_ATTEMPTS:3}
+        # How long a failed tenant waits before the first automatic retry; doubled after each further failure.
+        base-backoff: ${TENANT_PROVISIONING_AUTO_RETRY_BASE_BACKOFF:PT1M}
+        batch: ${TENANT_PROVISIONING_AUTO_RETRY_BATCH:10}
+        initial-delay: ${TENANT_PROVISIONING_AUTO_RETRY_INITIAL_DELAY:PT1M}
+        interval: ${TENANT_PROVISIONING_AUTO_RETRY_INTERVAL:PT30S}
     schema:
       # true: this instance brings every tenant database up to date at startup and then every minute.
       auto-migrate: ${TENANT_SCHEMA_AUTO_MIGRATE:true}
       # How many tenant databases are migrated at the same time by one instance.
       parallelism: ${TENANT_SCHEMA_PARALLELISM:4}
+    template:
+      # true: every shard keeps a ready-made copy of the tenant schema (tpl_tenant_v<schema version>), and a new tenant
+      # database is copied from it instead of replaying every migration. Anything wrong with a template falls back to the
+      # plain way. See docs/runbooks/tenant-databases.md.
+      enabled: ${TENANT_TEMPLATE_ENABLED:false}
+      # How many template versions to keep on each shard.
+      keep: ${TENANT_TEMPLATE_KEEP:2}
+      # Empty is the server's own default (WAL_LOG on PostgreSQL 15 and later). FILE_COPY forces two checkpoints per copy.
+      strategy: ${TENANT_TEMPLATE_STRATEGY:}
+      initial-delay: ${TENANT_TEMPLATE_INITIAL_DELAY:PT20S}
+      check-interval: ${TENANT_TEMPLATE_CHECK_INTERVAL:PT10M}
 
 logging:
 

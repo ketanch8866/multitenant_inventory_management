@@ -11,7 +11,7 @@ public final class TenantDomainException extends DomainException {
 
   public static TenantDomainException invalidSlug(String slug) {
     return new TenantDomainException(
-        "Invalid tenant slug: '%s' (must be lowercase alphanumeric with single hyphens, 3-100 chars)"
+        "Invalid tenant slug: '%s' (must be lowercase alphanumeric with single hyphens, 3-55 chars)"
             .formatted(slug));
   }
 
@@ -70,5 +70,19 @@ public final class TenantDomainException extends DomainException {
 
   public static TenantDomainException shardNotFound(String shardId) {
     return new TenantDomainException("Shard not found: " + shardId);
+  }
+
+  public static TenantDomainException unexpectedProvisioningStep(String tenantId, String expected, String actual) {
+    return new TenantDomainException(
+        "Tenant '%s' is waiting for provisioning step %s, not %s".formatted(tenantId, expected, actual));
+  }
+
+  public static TenantDomainException cannotAbandon(String tenantId, String reason) {
+    return new TenantDomainException("Tenant '%s' cannot be abandoned: %s".formatted(tenantId, reason));
+  }
+
+  public static TenantDomainException databaseNotEmpty(String tenantId, String table) {
+    return new TenantDomainException(
+        "The database of tenant '%s' is not empty (table %s has rows), so it was left in place".formatted(tenantId, table));
   }
 }

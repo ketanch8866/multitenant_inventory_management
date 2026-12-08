@@ -1,61 +1,74 @@
-  spring:
+spring:
+
+  datasource:
+
+    url: ${DB_URL}
+
+    username: ${DB_USERNAME}
+
+    password: ${DB_PASSWORD}
+
+    hikari:
+
+      pool-name: master-pool
+
+      maximum-pool-size: ${DB_MASTER_POOL_SIZE:10}
+
+      minimum-idle: ${DB_MASTER_POOL_MIN_IDLE:2}
+
+      connection-timeout: 10000
+
+      idle-timeout: 300000
+
+      max-lifetime: 1800000
+
+      leak-detection-threshold: 30000
+
+      auto-commit: false
+
+  flyway:
+
+    enabled: true
+
+    locations: classpath:db/migration/master
+
+    baseline-on-migrate: true
+
+    validate-on-migrate: true
+
+    out-of-order: false
+
+    clean-disabled: true
+
+    table: flyway_schema_history
+
+app:
+
+  tenant:
 
     datasource:
 
-      url: ${DB_URL}
+      admin-username: ${TENANT_DB_ADMIN_USERNAME}
 
-      username: ${DB_USERNAME}
+      admin-password: ${TENANT_DB_ADMIN_PASSWORD}
 
-      password: ${DB_PASSWORD}
+      driver-class-name: org.postgresql.Driver
 
-      hikari:
+      max-pool-size-per-tenant: ${TENANT_DB_MAX_POOL_SIZE:5}
 
-        pool-name: master-pool
-
-        maximum-pool-size: ${DB_MASTER_POOL_SIZE:10}
-
-        minimum-idle: ${DB_MASTER_POOL_MIN_IDLE:2}
-
-        connection-timeout: 10000
-
-        idle-timeout: 300000
-
-        max-lifetime: 1800000
-
-        leak-detection-threshold: 30000
-
-        auto-commit: false
-
-    flyway:
-
-      enabled: true
-
-      locations: classpath:db/migration/master
-
-      baseline-on-migrate: true
-
-      validate-on-migrate: true
-
-      out-of-order: false
-
-      clean-disabled: true
-
-      table: flyway_schema_history
-
-  app:
-
-    tenant:
-
-      datasource:
-
-        host: ${TENANT_DB_HOST}
-
-        port: ${TENANT_DB_PORT}
-
-        admin-username: ${TENANT_DB_ADMIN_USERNAME}
-
-        admin-password: ${TENANT_DB_ADMIN_PASSWORD}
-
-        driver-class-name: org.postgresql.Driver
-
-        max-pool-size-per-tenant: ${TENANT_DB_MAX_POOL_SIZE:5}
+    # Where the shard servers are, as seen from wherever the application runs. Every connection to a shard uses the
+    # host and port in the shards table (it is NOT taken from the datasource settings above), and migration V3 seeded
+    # that table with the docker compose service names, which only resolve inside the compose network. With
+    # enabled: true, startup makes the table say what is written here, so the application works both ways:
+    #   - started from an IDE (IntelliJ) on your machine: the defaults below, the ports docker compose publishes
+    #   - started by docker compose: docker-compose.yml sets SHARD_0x_HOST / SHARD_0x_PORT to the service names
+    # Turn it off (SHARD_REGISTRY_ENABLED=false) to manage the shards table by hand.
+    shard-registry:
+      enabled: ${SHARD_REGISTRY_ENABLED:true}
+      shards:
+        - key: shard-01
+          host: ${SHARD_01_HOST:localhost}
+          port: ${SHARD_01_PORT:5433}
+        - key: shard-02
+          host: ${SHARD_02_HOST:localhost}
+          port: ${SHARD_02_PORT:5434}

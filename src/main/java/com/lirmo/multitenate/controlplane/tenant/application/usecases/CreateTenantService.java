@@ -1,76 +1,82 @@
 package com.lirmo.multitenate.controlplane.tenant.application.usecases;
 
-
-import com.lirmo.multitenate.controlplane.tenant.application.usecases.support.TenantProvisioningOrchestrator;
+import com.lirmo.multitenate.controlplane.tenant.application.usecases.support.TenantRegistration;
 import com.lirmo.multitenate.controlplane.tenant.domain.exception.TenantDomainException;
 import com.lirmo.multitenate.controlplane.tenant.domain.model.*;
 import com.lirmo.multitenate.controlplane.tenant.domain.port.in.command.CreateTenantCommand;
 import com.lirmo.multitenate.controlplane.tenant.domain.port.in.usecases.CreateTenantUseCase;
-import com.lirmo.multitenate.controlplane.tenant.domain.port.out.ShardSelectionStrategy;
 import com.lirmo.multitenate.controlplane.tenant.domain.port.out.TenantRepository;
+import com.lirmo.multitenate.shared.id.IdGenerator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
-import java.time.Instant;
+import java.time.Clock;
+import java.util.Locale;
 
+/**
+ * Registers a tenant and returns at once; the database is built by the provisioning worker, step by step. The tenant
+ * is PROVISIONING until the last step is done, and its status says where it is.
+ */
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class CreateTenantService implements CreateTenantUseCase {
 
+  private static final int SLUG_SUFFIX_LENGTH = 6;
+
   private final TenantRepository tenantRepository;
-  private final ShardSelectionStrategy shardSelectionStrategy;
+  private final TenantRegistration registration;
   private final PasswordEncoder passwordEncoder;
-  private final TenantProvisioningOrchestrator orchestrator;
+  private final IdGenerator idGenerator;
+  private final Clock clock;
+
+  private static String normalize(final String value) {
+    return value == null ? null : value.trim().toLowerCase(Locale.ROOT);
+  }
 
   @Override
   public Tenant createTenant(final CreateTenantCommand command) {
     final String email = normalize(command.email());
     final String companyCode = normalize(command.companyCode());
+    rejectDuplicates(companyCode, email);
 
+    final String key = this.idGenerator.newId().toString().replace("-", "");
+    final Tenant draft = Tenant.builder()
+        .companyName(command.companyName())
+        .companyCode(companyCode)
+        .email(email)
+        .slug(uniqueSlug(command.companyName(), key))
+        .dbName(DbName.fromKey(key))
+        .status(TenantStatus.PROVISIONING)
+        .provisioningStep(ProvisioningStep.first())
+        .adminUsername(normalize(command.adminUsername()))
+        .adminEmail(normalize(command.adminEmail()))
+        .adminFullName(command.adminFullName())
+        .adminPasswordHash(this.passwordEncoder.encode(command.adminRawPassword()))
+        .createdAt(this.clock.instant())
+        .createdBy(command.createdBy())
+        .deleted(false)
+        .build();
+
+    final Tenant registered = this.registration.register(draft);
+    log.info("Tenant registered, provisioning starts shortly - tenantId: {}, dbName: {}",
+        registered.getId(), registered.getDbName());
+    return registered;
+  }
+
+  private void rejectDuplicates(final String companyCode, final String email) {
     if (this.tenantRepository.existsByCompanyCodeAndDeletedFalse(companyCode)) {
       throw TenantDomainException.duplicateCompanyCode(companyCode);
     }
     if (this.tenantRepository.existsByEmailAndDeletedFalse(email)) {
       throw TenantDomainException.duplicateEmail(email);
     }
-
-    final TenantSlug slug = TenantSlug.generateFrom(command.companyName());
-    if (this.tenantRepository.existsBySlugAndDeletedFalse(slug)) {
-      throw TenantDomainException.duplicateSlug(slug.getValue());
-    }
-    final DbName dbName = DbName.fromSlug(slug);
-
-    final Shard shard = this.shardSelectionStrategy.selectShardForNewTenant();
-    final String adminPasswordHash = this.passwordEncoder.encode(command.adminRawPassword());
-
-    Tenant tenant = Tenant.builder()
-        .companyName(command.companyName())
-        .companyCode(companyCode)
-        .email(email)
-        .slug(slug)
-        .dbName(dbName)
-        .shardId(shard.getId())
-        .status(TenantStatus.PROVISIONING)
-        .adminUsername(normalize(command.adminUsername()))
-        .adminEmail(normalize(command.adminEmail()))
-        .adminFullName(command.adminFullName())
-        .adminPasswordHash(adminPasswordHash)
-        .createdAt(Instant.now())
-        .createdBy(command.createdBy())
-        .deleted(false)
-        .build();
-
-    tenant.validate();
-    tenant = this.tenantRepository.save(tenant);
-    log.info("Tenant row created, provisioning starting - tenantId: {}, dbName: {}", tenant.getId(), tenant.getDbName());
-
-    return this.orchestrator.provision(tenant);
   }
 
-  private String normalize(final String value) {
-    return value == null ? null : value.trim().toLowerCase();
+  private TenantSlug uniqueSlug(final String companyName, final String key) {
+    final TenantSlug slug = TenantSlug.fromNameOrKey(companyName, key);
+    return this.tenantRepository.existsBySlugAndDeletedFalse(slug) ? slug.withSuffix(key.substring(0, SLUG_SUFFIX_LENGTH)) : slug;
   }
 }

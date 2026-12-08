@@ -40,8 +40,4 @@ public final class Shard {
   public boolean hasCapacity() {
     return this.status == ShardStatus.ACTIVE && this.currentTenantCount < this.maxTenants;
   }
-
-  public Shard incrementTenantCount() {
-    return toBuilder().currentTenantCount(this.currentTenantCount + 1).build();
-  }
 }

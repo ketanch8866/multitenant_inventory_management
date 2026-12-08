@@ -5,7 +5,11 @@ import com.lirmo.multitenate.controlplane.tenant.infrastructure.access.TenantAcc
 import com.lirmo.multitenate.controlplane.tenant.infrastructure.access.TenantRotationProperties;
 import com.lirmo.multitenate.controlplane.tenant.infrastructure.datasource.TenantDatasourceProperties;
 import com.lirmo.multitenate.controlplane.tenant.infrastructure.datasource.TenantPoolProperties;
+import com.lirmo.multitenate.controlplane.tenant.infrastructure.provisioning.ProvisioningAutoRetryProperties;
+import com.lirmo.multitenate.controlplane.tenant.infrastructure.provisioning.TenantProvisioningProperties;
 import com.lirmo.multitenate.controlplane.tenant.infrastructure.schema.TenantSchemaProperties;
+import com.lirmo.multitenate.controlplane.tenant.infrastructure.sharding.ShardRegistryProperties;
+import com.lirmo.multitenate.controlplane.tenant.infrastructure.template.TenantTemplateProperties;
 import com.lirmo.multitenate.shared.crypto.CryptoProperties;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
@@ -17,7 +21,8 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @EnableJpaAuditing
 @EnableScheduling
 @EnableConfigurationProperties({JwtProperties.class, TenantDatasourceProperties.class, TenantSchemaProperties.class,
-    TenantAccessProperties.class, TenantRotationProperties.class, TenantPoolProperties.class, CryptoProperties.class})
+    TenantAccessProperties.class, TenantRotationProperties.class, TenantPoolProperties.class, TenantProvisioningProperties.class, CryptoProperties.class,
+    ShardRegistryProperties.class, ProvisioningAutoRetryProperties.class, TenantTemplateProperties.class})
 public class Application {
 
   public static void main(String[] args) {

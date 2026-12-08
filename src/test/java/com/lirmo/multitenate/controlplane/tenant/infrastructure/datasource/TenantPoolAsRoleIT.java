@@ -13,6 +13,7 @@ import com.lirmo.multitenate.controlplane.tenant.infrastructure.access.TenantAcc
 import com.lirmo.multitenate.shared.crypto.AesGcmSecretCipher;
 import com.lirmo.multitenate.shared.crypto.CryptoProperties;
 import com.lirmo.multitenate.testsupport.PostgresTestSupport;
+import com.lirmo.multitenate.testsupport.RecordingPoolMetrics;
 import com.lirmo.multitenate.testsupport.TenantFixtures;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterEach;
@@ -52,7 +53,10 @@ class TenantPoolAsRoleIT {
   private final String shardId;
   private final TenantCredentialVault vault;
   private final PostgresTenantAccessAdapter access;
-  private final TenantDataSourceRegistry registry = new TenantDataSourceRegistry(new TenantPoolProperties("org.postgresql.Driver", 3));
+  private static final TenantPoolProperties POOL = new TenantPoolProperties("org.postgresql.Driver", 3);
+  private static final TenantPoolCacheProperties CACHE = new TenantPoolCacheProperties(Duration.ofMinutes(10), 150, 0);
+  private final TenantPoolManager pools = new TenantPoolManager(POOL, CACHE, new HikariPoolFactory(POOL, CACHE),
+      new RecordingPoolMetrics(), Clock.systemUTC(), Runnable::run);
   private final List<String> tenantIds = new ArrayList<>();
 
   TenantPoolAsRoleIT() {
@@ -65,14 +69,14 @@ class TenantPoolAsRoleIT {
 
   @AfterEach
   void closeThePools() {
-    this.tenantIds.forEach(this.registry::evict);
+    this.tenantIds.forEach(this.pools::evict);
   }
 
   @Test
   void thePoolLogsInAsTheTenantRoleAndLabelsItsConnectionsForTheDba() throws Exception {
     final Tenant a = readyTenant();
 
-    final DataSource pool = this.registry.resolve(a.id(), () -> connectionInfo(a));
+    final TenantPool pool = this.pools.pool(a.id(), () -> connectionInfo(a));
 
     try (Connection connection = pool.getConnection();
          Statement statement = connection.createStatement();
@@ -86,7 +90,7 @@ class TenantPoolAsRoleIT {
   @Test
   void thePoolCannotChangeTheStructureOfItsDatabase() throws Exception {
     final Tenant a = readyTenant();
-    final DataSource pool = this.registry.resolve(a.id(), () -> connectionInfo(a));
+    final TenantPool pool = this.pools.pool(a.id(), () -> connectionInfo(a));
 
     try (Connection connection = pool.getConnection(); Statement statement = connection.createStatement()) {
       final SQLException refused = assertThrows(SQLException.class, () -> statement.execute("CREATE TABLE evil (id INT)"));
@@ -97,16 +101,16 @@ class TenantPoolAsRoleIT {
   @Test
   void afterARotationAndAnEvictionTheNextPoolUsesTheNewPassword() throws Exception {
     final Tenant a = readyTenant();
-    final DataSource first = this.registry.resolve(a.id(), () -> connectionInfo(a));
+    final TenantPool first = this.pools.pool(a.id(), () -> connectionInfo(a));
     try (Connection connection = first.getConnection()) {
       assertTrue(connection.isValid(5));
     }
 
     assertInstanceOf(AccessOutcome.Ready.class, this.access.rotatePassword(target(a)));
-    this.registry.evict(a.id());
+    this.pools.evict(a.id());
 
     assertThrows(SQLException.class, () -> first.getConnection());
-    final DataSource second = this.registry.resolve(a.id(), () -> connectionInfo(a));
+    final TenantPool second = this.pools.pool(a.id(), () -> connectionInfo(a));
     try (Connection connection = second.getConnection()) {
       assertTrue(connection.isValid(5));
     }

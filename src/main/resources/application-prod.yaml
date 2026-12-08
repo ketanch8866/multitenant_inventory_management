@@ -44,10 +44,6 @@ app:
 
     datasource:
 
-      host: ${TENANT_DB_HOST}
-
-      port: ${TENANT_DB_PORT}
-
       admin-username: ${TENANT_DB_ADMIN_USERNAME}
 
       admin-password: ${TENANT_DB_ADMIN_PASSWORD}

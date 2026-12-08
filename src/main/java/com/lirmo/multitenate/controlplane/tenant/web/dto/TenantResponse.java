@@ -15,14 +15,16 @@ public record TenantResponse(
     Instant createdAt,
     Instant updatedAt,
     int provisioningAttempts,
-    Instant lastProvisioningAttemptAt
+    Instant lastProvisioningAttemptAt,
+    String provisioningStep
 ) {
   public static TenantResponse from(final Tenant tenant) {
     return new TenantResponse(
         tenant.getId(), tenant.getCompanyName(), tenant.getCompanyCode(), tenant.getEmail(),
         tenant.getSlug().getValue(), tenant.getStatus().name(), tenant.getProvisioningError(),
         tenant.getCreatedAt(), tenant.getUpdatedAt(),
-        tenant.getProvisioningAttempts(), tenant.getLastProvisioningAttemptAt()
+        tenant.getProvisioningAttempts(), tenant.getLastProvisioningAttemptAt(),
+        tenant.getProvisioningStep() == null ? null : tenant.getProvisioningStep().name()
     );
   }
 }
